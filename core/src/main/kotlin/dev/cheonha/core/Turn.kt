@@ -90,7 +90,7 @@ private fun Game.officerMonth(o: Officer) {
     if (o.status != Status.ACTIVE) return
     val fa = fac(o.faction)
     if (fa.ruler == o.id) { o.loyalty = 100; return }
-    if (chance(8)) o.loyalty = (o.loyalty - 1 - rnd(2)).clamp(0, 100)
+    if (chance(15)) o.loyalty = (o.loyalty - 1 - rnd(2)).clamp(0, 100)
     if (o.loyalty < 35 && chance(10)) {
         val c = cities[o.city]
         o.status = Status.FREE
@@ -111,6 +111,7 @@ private fun Game.newYear() {
             val c = cities[o.home]
             if (c.owner >= 0 && c.owner != player && chance(40)) {
                 o.status = Status.ACTIVE; o.faction = c.owner; o.loyalty = 70 + rnd(15); o.found = true
+                pickGovernor(c)
             } else if (c.owner == player) {
                 log("${c.name}에 쓸 만한 인물이 있다는 소문이 돕니다.", 0, c.id)
             }

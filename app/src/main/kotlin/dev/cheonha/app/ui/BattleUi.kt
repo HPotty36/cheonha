@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -29,6 +30,7 @@ import dev.cheonha.app.Vm
 import dev.cheonha.core.BCmd
 import dev.cheonha.core.Battle
 import dev.cheonha.core.availableCmds
+import dev.cheonha.core.battleChampion
 import dev.cheonha.core.battleCommander
 import dev.cheonha.core.commanderStyle
 import dev.cheonha.core.j
@@ -92,9 +94,9 @@ fun BattleScreen(vm: Vm, tick: Int) {
         if (foe != null) Tx("적 총대장 ${foe.name} · ${g.commanderStyle(b, !playerAtk)}", T.small, P.sub)
         Spacer(Modifier.height(8.dp))
         // 최근 기록이 위로 오게 보여 준다.
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+        Column(Modifier.weight(1f).heightIn(min = 44.dp).fillMaxWidth().verticalScroll(rememberScrollState())) {
             val lines = b.lines.reversed()
-            if (lines.isEmpty()) Tx("명령을 고르십시오. 돌격은 사격에, 사격은 수비에, 수비는 돌격에 강합니다.", T.small, P.sub)
+            if (lines.isEmpty()) Tx("명령을 고르십시오. 돌격은 사격에, 사격은 수비에, 수비는 돌격에 강합니다. 계략이 통하면 화공·혼란·매복 중 하나가 일어나고, 공성으로 성벽을 깎으면 수비군이 받는 피해가 커집니다.", T.small, P.sub)
             for ((i, line) in lines.withIndex()) Tx(line, if (i == 0) T.body else T.small, if (i == 0) P.ink else P.sub, Modifier.padding(vertical = 3.dp))
         }
         Divider()
@@ -114,9 +116,16 @@ fun BattleScreen(vm: Vm, tick: Int) {
             Spacer(Modifier.height(10.dp))
             Btn("확인", Modifier.fillMaxWidth(), primary = true) { vm.closeBattle() }
         } else if (picking) {
-            Tx("일기토에 내보낼 장수", T.small, P.sub, Modifier.padding(bottom = 4.dp))
+            val rival = g.battleChampion(b, !playerAtk)
+            Tx("일기토에 내보낼 장수 · 한 전투에 한 번만 청할 수 있습니다", T.small, P.ink)
+            Tx(
+                (if (rival != null) "상대는 ${rival.name}(무력 ${rival.war}). " else "") + "무력이 8 넘게 앞서면 상대가 응하지 않고, 그 라운드는 공격하지 못합니다. 지면 사기가 크게 떨어지고 장수가 잡힐 수 있습니다.",
+                T.label, P.sub, Modifier.padding(bottom = 4.dp),
+            )
             val mine = (if (playerAtk) b.atkOfficers else b.defOfficers).map { g.off(it) }.sortedByDescending { it.war }
-            for (o in mine.take(5)) PickRow(o.name, "무력 ${o.war}" + if (o.skill.label == "맹장") " · 맹장" else "") { picking = false; vm.battleCmd(BCmd.DUEL, o.id) }
+            Column(Modifier.heightIn(max = 230.dp).verticalScroll(rememberScrollState())) {
+                for (o in mine.take(5)) PickRow(o.name, "무력 ${o.war}" + if (o.skill.label == "맹장") " · 맹장" else "") { picking = false; vm.battleCmd(BCmd.DUEL, o.id) }
+            }
             Btn("돌아가기", Modifier.fillMaxWidth().padding(top = 6.dp)) { picking = false }
         } else {
             val stunned = if (playerAtk) b.atkStun else b.defStun
@@ -126,16 +135,16 @@ fun BattleScreen(vm: Vm, tick: Int) {
             } else {
                 val cmds = g.availableCmds(b, playerAtk)
                 for (row in cmds.chunked(2)) {
-                    Row(Modifier.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (cmd in row) {
                             val p = P
                             Column(
                                 Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(p.surface).border(1.dp, p.line, RoundedCornerShape(12.dp))
                                     .clickable { if (cmd == BCmd.DUEL) picking = true else vm.battleCmd(cmd) }
-                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
                             ) {
                                 Tx(cmd.label, T.bodyB, if (cmd == BCmd.RETREAT) p.sub else p.ink)
-                                Tx(cmd.hint, T.label, p.sub, maxLines = 2)
+                                Tx(cmd.hint, T.label, p.sub, maxLines = 1)
                             }
                         }
                         if (row.size == 1) Spacer(Modifier.weight(1f))

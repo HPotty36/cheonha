@@ -50,6 +50,7 @@ import dev.cheonha.core.approxTroopText
 import dev.cheonha.core.foodHarvest
 import dev.cheonha.core.foodUpkeep
 import dev.cheonha.core.goldIncome
+import dev.cheonha.core.graceTurns
 import dev.cheonha.core.toggleDelegate
 import dev.cheonha.core.troopText
 
@@ -83,6 +84,8 @@ private fun TopBar(vm: Vm, g: Game, tick: Int) {
                 Spacer(Modifier.width(6.dp))
                 Tx("${me.name} · 도시 ${g.citiesOf(g.player).size} · 쉬는 장수 $idle", T.label, P.sub)
             }
+            val calm = g.graceTurns(g.player) - g.turn
+            if (calm > 0) Tx("${calm}개월간 공격받지 않음", T.label, P.sub, maxLines = 1)
         }
         for ((label, screen) in listOf("장수" to Screen.OFFICERS, "세력" to Screen.FACTIONS, "설정" to Screen.SETTINGS)) {
             Tx(label, T.small, P.ink, Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.go(screen) }.padding(horizontal = 10.dp, vertical = 10.dp))
@@ -96,16 +99,15 @@ private fun MapView(vm: Vm, g: Game, tick: Int, modifier: Modifier) {
     vm.observe()
     val p = P
     val measurer = rememberTextMeasurer()
-    var zoom by remember { mutableFloatStateOf(1f) }
-    var pan by remember { mutableStateOf(Offset.Zero) }
+    // 확대와 위치는 화면을 떠났다 돌아와도 남도록 뷰모델에 둔다.
     var size by remember { mutableStateOf(Offset(1f, 1f)) }
     // 지도 좌표(0..96, 0..108)를 화면 좌표로 바꾼다.
     fun base(): Float = minOf(size.x / 100f, size.y / 112f)
     fun toScreen(x: Int, y: Int): Offset {
-        val s = base() * zoom
+        val s = base() * vm.mapZoom
         val cx = size.x / 2f
         val cy = size.y / 2f
-        return Offset(cx + (x - 47f) * s + pan.x, cy + (y - 53f) * s + pan.y)
+        return Offset(cx + (x - 47f) * s + vm.mapPanX, cy + (y - 53f) * s + vm.mapPanY)
     }
     val selected = vm.selected
     val player = g.player
@@ -113,9 +115,10 @@ private fun MapView(vm: Vm, g: Game, tick: Int, modifier: Modifier) {
         modifier.clipToBounds().background(p.bg)
             .pointerInput(Unit) {
                 detectTransformGestures { _, drag, z, _ ->
-                    zoom = (zoom * z).coerceIn(1f, 3.2f)
-                    val limit = base() * zoom * 60f
-                    pan = Offset((pan.x + drag.x).coerceIn(-limit, limit), (pan.y + drag.y).coerceIn(-limit, limit))
+                    vm.mapZoom = (vm.mapZoom * z).coerceIn(1f, 3.2f)
+                    val limit = base() * vm.mapZoom * 60f
+                    vm.mapPanX = (vm.mapPanX + drag.x).coerceIn(-limit, limit)
+                    vm.mapPanY = (vm.mapPanY + drag.y).coerceIn(-limit, limit)
                 }
             }
             .pointerInput(tick) {
@@ -130,7 +133,7 @@ private fun MapView(vm: Vm, g: Game, tick: Int, modifier: Modifier) {
     ) {
         if (tick < 0) return@Canvas
         size = Offset(this.size.width, this.size.height)
-        val r = (5.dp.toPx() * (0.8f + zoom * 0.25f))
+        val r = (5.dp.toPx() * (0.8f + vm.mapZoom * 0.25f))
         for ((a, b, water) in World.roads) {
             val ca = g.cities[a]
             val cb = g.cities[b]
@@ -216,7 +219,7 @@ private fun CityPanel(vm: Vm, g: Game, c: City, tick: Int, onCategory: (Int) -> 
             }
             Spacer(Modifier.height(6.dp))
             val note = when {
-                c.owner < 0 -> "주인 없는 땅입니다. 이웃한 내 도시에서 출진하면 바로 차지합니다."
+                c.owner < 0 -> "빈 땅입니다. 이웃한 내 도시에서 출진하면 바로 차지합니다."
                 g.allied(g.player, c.owner) -> "동맹 세력의 도시입니다."
                 g.truced(g.player, c.owner) -> "정전 중인 세력의 도시입니다."
                 else -> "정찰하면 여섯 달 동안 정확한 정보가 보입니다."
@@ -231,7 +234,7 @@ private fun CityPanel(vm: Vm, g: Game, c: City, tick: Int, onCategory: (Int) -> 
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for ((i, name) in listOf("내정", "군사", "인사", "외교", "계략").withIndex()) {
-                    Btn(name, Modifier.weight(1f)) { onCategory(i) }
+                    Btn(name, Modifier.weight(1f), compact = true) { onCategory(i) }
                 }
             }
         } else {

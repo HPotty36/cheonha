@@ -11,11 +11,11 @@
 No portraits, no ornament. Text and color only, built for one-handed play in portrait.
 
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3E8E41?style=flat-square&logo=android&logoColor=white)](#install)
-[![Version](https://img.shields.io/badge/version-0.1.0-1B1B1B?style=flat-square)](../../releases)
+[![Version](https://img.shields.io/badge/version-0.1.1-1B1B1B?style=flat-square)](../../releases)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](build.gradle.kts)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-UI-2F5DA8?style=flat-square&logo=jetpackcompose&logoColor=white)](app/build.gradle.kts)
 [![Offline](https://img.shields.io/badge/network-none-75726B?style=flat-square)](app/src/main/AndroidManifest.xml)
-[![Tests](https://img.shields.io/badge/core%20tests-13-C8372D?style=flat-square)](core/src/test/kotlin/dev/cheonha/core/CoreTest.kt)
+[![Tests](https://img.shields.io/badge/core%20tests-17-C8372D?style=flat-square)](core/src/test/kotlin/dev/cheonha/core/CoreTest.kt)
 
 [**Download**](../../releases) · [Features](#features) · [Rules](#rules) · [Layout](#layout) · [Build](#build) · [한국어](README.md)
 
@@ -32,7 +32,7 @@ No portraits, no ornament. Text and color only, built for one-handed play in por
 
 ## Install
 
-Download `cheonha-0.1.0.apk` from [Releases](../../releases). Android 8.0 or later.
+Download `cheonha-0.1.1.apk` from [Releases](../../releases). Android 8.0 or later.
 
 - The app requests no network permission. Everything runs on the device.
 - Saves live inside the app and are removed when you uninstall it.
@@ -71,7 +71,7 @@ You choose one command per round, for up to 12 rounds. If the walls still stand 
 
 - **Charge, shoot, and guard** work like rock-paper-scissors: charge beats shoot, shoot beats guard, guard beats charge.
 - **Scheme** is a contest of intellect. On success one of fire, confusion, or ambush happens.
-- **Duel** sends an officer of your choice. A win breaks enemy morale and may capture the loser.
+- **Duel** sends an officer of your choice. A win breaks enemy morale and may capture the loser. Each side may challenge once per battle, and if the enemy declines you lose that round's attack.
 - **Siege** wears down the walls, which otherwise reduce the damage defenders take.
 - The enemy commander's style is shown so you can guess the next move.
 
@@ -92,11 +92,13 @@ Each has five stats (leadership, war, intellect, politics, charm) and one skill.
 | Time | One turn is one month. Gold arrives monthly, food once a year in September. |
 | Resources | Gold and food are held per city and can be moved to neighboring cities. |
 | Troops | Troops eat food every month and desert when it runs out. |
-| Morale and order | Low values cut income and cause bandits and riots. |
-| Loyalty | Disloyal officers defect or leave. Rewards raise loyalty. |
+| Order | Low order cuts income and brings bandits. |
+| Morale | Low morale weakens drafts and causes riots. |
+| Loyalty | Disloyal officers can be poached by neighbors or leave. Neighbors also sow discord to lower loyalty. Rewards raise it. |
+| Diplomacy | Allies and truce partners cannot attack, poach, or scheme against each other. Factions that like you attack you less. |
 | Disasters | Flood, locusts, plague, good and bad harvests |
-| Opening | Computer factions do not attack anyone for the first 6 months, and do not attack the player for 12 (18 on easy, 6 on hard). |
-| Ending | Hold every city to win. Lose every city and the game is over. |
+| Opening | Computer factions do not attack anyone for the first 6 months, and do not attack the player for 12 (18 on easy, 6 on hard). The months left are shown at the top of the screen. |
+| Ending | Hold every city to win. You lose if you lose every city, or if your ruler dies with no officer left to succeed. |
 
 Reloading a save gives the same result for the same choices, because the random state is stored in the save file.
 

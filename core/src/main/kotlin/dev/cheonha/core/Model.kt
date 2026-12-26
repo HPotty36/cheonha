@@ -11,7 +11,7 @@ enum class Skill(val label: String, val desc: String) {
     BUILDER("축성", "축성 효과가 커집니다"),
     FARMER("농정", "개간 효과가 커집니다"),
     MERCHANT("상재", "상업 효과가 커집니다"),
-    VIRTUE("인덕", "구휼과 등용이 잘 됩니다"),
+    VIRTUE("인덕", "구휼, 등용, 징병이 잘 됩니다"),
     ORATOR("언변", "외교와 등용이 잘 됩니다"),
     MEDIC("의술", "전투가 끝나면 잃은 병력 일부가 돌아옵니다"),
     DUELIST("맹장", "일기토에 강합니다"),
@@ -53,6 +53,8 @@ class Officer(
     var found: Boolean = false,
     var acted: Boolean = false,
     var captor: Int = -1,
+    /** 사로잡힐 때 군주였는지. 풀려나거나 등용되면 지운다. */
+    var wasRuler: Boolean = false,
 ) {
     val total: Int get() = ldr + war + int + pol + cha
 }

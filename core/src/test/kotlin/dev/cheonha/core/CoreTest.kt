@@ -198,6 +198,62 @@ class CoreTest {
         assertTrue(g.pendingCaptives.isEmpty())
     }
 
+    @Test fun duelIsOncePerSidePerBattle() {
+        val g = game(1, "조조")
+        val from = g.cities[World.cityId("허창")]
+        from.food = 99999
+        g.launchAttack(from.id, World.cityId("여남"), g.idleIn(from.id).sortedByDescending { it.war }.take(3).map { it.id }, 30000)
+        val b = g.battle!!
+        assertTrue(BCmd.DUEL in g.availableCmds(b, true))
+        g.battleRound(b, BCmd.DUEL)
+        assertTrue(b.atkDueled)
+        if (b.result == 0) assertFalse(BCmd.DUEL in g.availableCmds(b, true))
+    }
+
+    @Test fun refusedDuelCannotStallTheBattle() {
+        val g = game(1, "유비")
+        val cao = g.factions.first { it.name == "조조" }.id
+        val from = g.cities[World.cityId("허창")]
+        from.food = 99999
+        val weak = g.inCity(from.id).sortedBy { it.war }.take(2).map { it.id }
+        assertTrue(g.launchAttack(from.id, World.cityId("여남"), weak, 30000).ok)
+        val b = g.battle!!
+        assertEquals(cao, b.atkFaction)
+        g.battleRound(b, BCmd.DUEL)
+        assertTrue(b.defDueled)
+        if (b.result == 0) assertFalse("수비 측이 일기토를 되풀이할 수 있음", BCmd.DUEL in g.availableCmds(b, false))
+    }
+
+    @Test fun capturedRulerIsRemembered() {
+        val g = game(1, "조조")
+        g.skipBattles = true
+        val from = g.cities[World.cityId("허창")]
+        from.troops = 60000; from.training = 90; from.spirit = 90; from.food = 99999
+        val liu = g.officers.first { it.name == "유비" }
+        g.launchAttack(from.id, World.cityId("여남"), g.idleIn(from.id).sortedByDescending { it.ldr }.take(5).map { it.id }, 55000)
+        if (liu.status == Status.CAPTIVE) {
+            assertTrue(liu.wasRuler)
+            assertTrue(liu.id in g.pendingCaptives)
+            g.handleCaptive(liu.id, 1)
+            assertFalse(liu.wasRuler)
+        }
+        for (c in g.cities) if (c.owner >= 0 && g.inCity(c.id).isNotEmpty()) assertTrue("${c.name} 태수 없음", c.governor >= 0)
+    }
+
+    @Test fun alliesCannotBeSabotaged() {
+        val g = game(1, "조조")
+        val liu = g.factions.first { it.name == "유비" }.id
+        g.fac(g.player).ally[liu] = 99
+        g.fac(liu).ally[g.player] = 99
+        val c = g.cities[World.cityId("허창")]
+        val target = World.cityId("여남")
+        val foe = g.inCity(target).first { it.id != g.fac(liu).ruler }
+        assertFalse(g.rumor(c.id, g.idleIn(c.id)[0].id, target).ok)
+        assertFalse(g.discord(c.id, g.idleIn(c.id)[0].id, foe.id).ok)
+        assertFalse(g.recruit(c.id, g.idleIn(c.id)[0].id, foe.id).ok)
+        assertTrue("실패한 명령이 행동을 써 버림", g.idleIn(c.id).size == g.inCity(c.id).size)
+    }
+
     @Test fun josa() {
         assertEquals("조조가", "조조".j("이", "가"))
         assertEquals("원술을", "원술".j("을", "를"))

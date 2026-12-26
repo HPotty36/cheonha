@@ -48,6 +48,10 @@ class MainActivity : ComponentActivity() {
 fun App(vm: Vm) {
     val tick = vm.observe()
     val game = vm.game
+    // 화면 안에서 따로 처리하는 뒤로 가기가 이보다 먼저 받도록 맨 위에 둔다.
+    BackHandler(enabled = vm.screen != Screen.TITLE && !(game != null && vm.screen == Screen.MAIN)) {
+        vm.screen = if (game != null) Screen.MAIN else Screen.TITLE
+    }
     Box(Modifier.fillMaxSize().background(P.bg).systemBarsPadding()) {
         when {
             game == null || vm.screen == Screen.TITLE -> when (vm.screen) {
@@ -70,8 +74,5 @@ fun App(vm: Vm) {
             }
         }
         ToastHost(vm)
-    }
-    BackHandler(enabled = vm.screen != Screen.TITLE && !(game != null && vm.screen == Screen.MAIN)) {
-        vm.screen = if (game != null) Screen.MAIN else Screen.TITLE
     }
 }

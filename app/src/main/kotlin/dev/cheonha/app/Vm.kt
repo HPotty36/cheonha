@@ -6,6 +6,7 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.SoundPool
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -87,6 +88,13 @@ class Vm(app: Application) : AndroidViewModel(app) {
     var toastSeq by mutableIntStateOf(0)
         private set
     var showReport by mutableStateOf(false)
+    var toastShown = 0
+    var mapZoom by mutableFloatStateOf(1f)
+    var mapPanX by mutableFloatStateOf(0f)
+    var mapPanY by mutableFloatStateOf(0f)
+
+    /** 전투 건너뛰기 설정. 게임을 시작하거나 불러올 때 이 값을 쓴다. */
+    val skipBattles: Boolean get() = prefs.getBoolean("skipBattles", false)
 
     val g: Game get() = game!!
 
@@ -115,7 +123,8 @@ class Vm(app: Application) : AndroidViewModel(app) {
     fun start(scn: Int, ruler: String, difficulty: Int) {
         val seed = System.nanoTime() or 1L
         game = Setup.newGame(scn, ruler, difficulty, seed)
-        game!!.skipBattles = prefs.getBoolean("skipBattles", false)
+        game!!.skipBattles = skipBattles
+        mapZoom = 1f; mapPanX = 0f; mapPanY = 0f
         selected = g.off(g.fac(g.player).ruler).city
         showReport = false
         screen = Screen.MAIN
@@ -159,7 +168,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
         val wasResolving = g.resolving
         val won = (b.result == 1) == (b.atkFaction == g.player)
         g.finishBattle(b)
-        sound.play(if (won) Sfx.WIN else Sfx.LOSE)
+        if (g.over == 0) sound.play(if (won) Sfx.WIN else Sfx.LOSE)
         if (wasResolving) g.advance()
         afterAdvance(turnEnded = wasResolving)
     }
@@ -189,8 +198,11 @@ class Vm(app: Application) : AndroidViewModel(app) {
 
     fun save(slot: Int): Boolean {
         val game = game ?: return false
+        // 임시 파일에 다 쓴 뒤 이름을 바꿔서, 쓰는 도중에 앱이 꺼져도 앞선 저장이 깨지지 않게 한다.
         return runCatching {
-            file(slot).writeText(Save.encode(game))
+            val tmp = File(file(slot).path + ".tmp")
+            tmp.writeText(Save.encode(game))
+            if (!tmp.renameTo(file(slot))) { file(slot).delete(); check(tmp.renameTo(file(slot))) }
             infoFile(slot).writeText("${game.fac(game.player).name} · ${game.dateText} · 도시 ${game.citiesOf(game.player).size}")
         }.isSuccess
     }
@@ -199,11 +211,14 @@ class Vm(app: Application) : AndroidViewModel(app) {
 
     fun load(slot: Int): Boolean {
         val loaded = runCatching { Save.decode(file(slot).readText()) }.getOrNull() ?: return false
+        // 전투 도중에 저장된 판은 그 전투가 끝날 때까지 저장 당시 방식대로 둔다.
+        if (loaded.battle == null) loaded.skipBattles = skipBattles
         game = loaded
         selected = loaded.citiesOf(loaded.player).firstOrNull()?.id ?: 0
         showReport = false
+        mapZoom = 1f; mapPanX = 0f; mapPanY = 0f
         screen = Screen.MAIN
-        sound.music(1)
+        sound.music(if (loaded.battle != null) 2 else 1)
         bump()
         return true
     }

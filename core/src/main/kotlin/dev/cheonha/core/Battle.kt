@@ -4,13 +4,13 @@ import kotlinx.serialization.Serializable
 import kotlin.math.exp
 
 enum class BCmd(val label: String, val hint: String) {
-    CHARGE("돌격", "큰 피해를 주고받습니다. 사격에 강하고 수비에 약합니다"),
-    SHOOT("사격", "피해를 덜 받습니다. 수비에 강하고 돌격에 약합니다"),
-    GUARD("수비", "피해를 줄이고 사기를 회복합니다. 돌격에 강합니다"),
-    PLOY("계략", "지력으로 겨룹니다. 통하면 화공·혼란·매복 중 하나가 일어납니다"),
-    DUEL("일기토", "장수끼리 겨룹니다. 이기면 적의 사기가 크게 꺾입니다"),
-    SIEGE("공성", "성벽을 깎습니다. 성벽이 낮아지면 적이 받는 피해가 커집니다"),
-    RETREAT("퇴각", "남은 병력을 데리고 물러납니다"),
+    CHARGE("돌격", "사격에 강함 · 수비에 약함"),
+    SHOOT("사격", "수비에 강함 · 돌격에 약함"),
+    GUARD("수비", "돌격에 강함 · 사기 회복"),
+    PLOY("계략", "지력으로 겨루는 한 수"),
+    DUEL("일기토", "장수 대결 · 전투당 한 번"),
+    SIEGE("공성", "성벽을 깎음"),
+    RETREAT("퇴각", "남은 병력으로 물러남"),
     NONE("혼란", ""),
 }
 
@@ -38,6 +38,9 @@ class Battle(
     var defStun: Boolean = false,
     var result: Int = 0,
     var defFled: Boolean = false,
+    /** 일기토는 한 전투에서 양쪽이 한 번씩만 청할 수 있다. */
+    var atkDueled: Boolean = false,
+    var defDueled: Boolean = false,
     val lines: MutableList<String> = mutableListOf(),
     val captured: MutableList<Int> = mutableListOf(),
     var lastAtk: BCmd = BCmd.NONE,
@@ -64,6 +67,9 @@ private class Side(val g: Game, val b: Battle, val atk: Boolean) {
     val name: String get() = if (atk) "공격군" else "수비군"
 }
 
+/** 일기토에 나설 만한, 그쪽에서 무력이 가장 높은 장수 */
+fun Game.battleChampion(b: Battle, atk: Boolean): Officer? = Side(this, b, atk).champion
+
 fun Game.battleCommander(b: Battle, atk: Boolean): Officer? =
     (if (atk) b.atkOfficers else b.defOfficers).map { off(it) }.maxByOrNull { it.ldr }
 
@@ -72,7 +78,7 @@ fun Game.commanderStyle(b: Battle, atk: Boolean): String {
     val o = battleCommander(b, atk) ?: return "지휘관 없음"
     return when {
         o.int >= 85 && o.int >= o.war -> "지략가 · 계략을 자주 씁니다"
-        o.war >= 85 -> "맹장 · 돌격을 즐깁니다"
+        o.war >= 85 -> "용장 · 돌격을 즐깁니다"
         o.ldr >= 85 -> "명장 · 상황에 맞춰 움직입니다"
         else -> "평범한 지휘관"
     }
@@ -86,7 +92,8 @@ fun Game.availableCmds(b: Battle, atk: Boolean): List<BCmd> {
     val list = mutableListOf(BCmd.CHARGE, BCmd.SHOOT, BCmd.GUARD, BCmd.PLOY)
     val mine = if (atk) b.atkOfficers else b.defOfficers
     val theirs = if (atk) b.defOfficers else b.atkOfficers
-    if (mine.isNotEmpty() && theirs.isNotEmpty()) list.add(BCmd.DUEL)
+    val dueled = if (atk) b.atkDueled else b.defDueled
+    if (!dueled && mine.isNotEmpty() && theirs.isNotEmpty()) list.add(BCmd.DUEL)
     if (atk && b.wall > 0) list.add(BCmd.SIEGE)
     if (atk || retreatCity(b) >= 0) list.add(BCmd.RETREAT)
     return list
@@ -105,10 +112,11 @@ private fun Game.aiPick(b: Battle, atk: Boolean): BCmd {
     if (me.int < foe.int - 15) w[BCmd.PLOY] = 3
     if (me.morale < 35) w[BCmd.GUARD] = w[BCmd.GUARD]!! + 30
     if (!atk && b.wall > 40) w[BCmd.SHOOT] = w[BCmd.SHOOT]!! + 15
-    if (atk && b.wall > 30) w[BCmd.SIEGE] = 40
+    if (atk && b.wall > 45 && b.round <= 6) w[BCmd.SIEGE] = 22
     val mine = me.champion
     val theirs = foe.champion
-    if (mine != null && theirs != null && mine.war >= 80 && mine.war >= theirs.war - 3) w[BCmd.DUEL] = 14
+    val dueled = if (atk) b.atkDueled else b.defDueled
+    if (!dueled && mine != null && theirs != null && mine.war >= 80 && mine.war >= theirs.war - 3) w[BCmd.DUEL] = 14
     // 가망이 없으면 물러난다.
     if (atk && b.round >= 3 && (me.troops < foe.troops / 2 || me.morale < 15)) w[BCmd.RETREAT] = 120
     if (!atk && retreatCity(b) >= 0 && me.troops < foe.troops / 4 && me.morale < 30) w[BCmd.RETREAT] = 80
@@ -207,7 +215,7 @@ private fun Game.runPloy(b: Battle, me: Side, foe: Side) {
         0 -> {
             val d = foe.troops * 12 / 100
             foe.troops -= d; foe.morale -= 8
-            b.lines.add("${me.name}의 화공. ${foe.name} ${troopText(d)}명을 잃었습니다.")
+            b.lines.add("${me.name}의 화공. ${foe.name}이 ${troopText(d)}명을 잃었습니다.")
         }
         1 -> {
             if (foe.atk) b.atkStun = true else b.defStun = true
@@ -217,18 +225,19 @@ private fun Game.runPloy(b: Battle, me: Side, foe: Side) {
         else -> {
             val d = foe.troops * 8 / 100
             foe.troops -= d; foe.morale -= 12
-            b.lines.add("${me.name}의 매복. ${foe.name} ${troopText(d)}명을 잃고 사기가 꺾였습니다.")
+            b.lines.add("${me.name}의 매복. ${foe.name}이 ${troopText(d)}명을 잃고 사기가 꺾였습니다.")
         }
     }
 }
 
-private fun Game.runDuel(b: Battle, challenger: Side, other: Side, pick: Int) {
-    val a = challenger.officers.firstOrNull { it.id == pick } ?: challenger.champion ?: return
-    val d = other.champion ?: return
+/** 일기토가 실제로 벌어졌으면 true. 상대가 응하지 않으면 false 이고 그 라운드의 싸움은 그대로 이어진다. */
+private fun Game.runDuel(b: Battle, challenger: Side, other: Side, pick: Int, answerPick: Int): Boolean {
+    val a = challenger.officers.firstOrNull { it.id == pick } ?: challenger.champion ?: return false
+    val d = other.officers.firstOrNull { it.id == answerPick } ?: other.champion ?: return false
     if (d.war < a.war - 8) {
         other.morale -= 4
         b.lines.add("${a.name.j("이", "가")} 일기토를 청했으나 ${other.name}이 응하지 않았습니다.")
-        return
+        return false
     }
     val bonus = (if (a.skill == Skill.DUELIST) 4 else 0) - (if (d.skill == Skill.DUELIST) 4 else 0)
     val p = 1.0 / (1.0 + exp(-(a.war - d.war + bonus) / 8.0))
@@ -246,6 +255,7 @@ private fun Game.runDuel(b: Battle, challenger: Side, other: Side, pick: Int) {
     } else {
         b.lines.add("일기토: ${winner.name.j("이", "가")} ${loser.name.j("을", "를")} 물리쳤습니다. ${loser.name.j("은", "는")} 다쳐서 물러났습니다.")
     }
+    return true
 }
 
 /**
@@ -285,25 +295,38 @@ fun Game.battleRound(b: Battle, playerCmd: BCmd, duelPick: Int = -1) {
         b.lines.add("수비군이 성을 버리고 물러났습니다.")
         return
     }
-    if (aCmd == BCmd.DUEL || dCmd == BCmd.DUEL) {
-        if (aCmd == BCmd.DUEL) runDuel(b, atk, def, if (b.atkFaction == player) duelPick else -1)
-        else runDuel(b, def, atk, if (b.defFaction == player) duelPick else -1)
-    } else {
-        if (aCmd == BCmd.PLOY) runPloy(b, atk, def)
-        if (dCmd == BCmd.PLOY) runPloy(b, def, atk)
-        if (aCmd == BCmd.SIEGE) {
-            val cut = 8 + atk.ldr / 10 + atk.troops / 5000 + if (atk.has(Skill.SIEGE)) 8 else 0
+    // 일기토를 청한 쪽은 그 라운드에 다른 명령을 쓰지 못한다. 상대가 응하면 그 라운드는 일기토로 끝난다.
+    val atkPick = if (interactive && b.atkFaction == player) duelPick else -1
+    val defPick = if (interactive && b.defFaction == player) duelPick else -1
+    var fought = false
+    var aAct = aCmd
+    var dAct = dCmd
+    if (aCmd == BCmd.DUEL) {
+        b.atkDueled = true
+        aAct = BCmd.NONE
+        fought = runDuel(b, atk, def, atkPick, if (dCmd == BCmd.DUEL) defPick else -1)
+    }
+    if (dCmd == BCmd.DUEL) {
+        b.defDueled = true
+        dAct = BCmd.NONE
+        if (!fought) fought = runDuel(b, def, atk, defPick, -1)
+    }
+    if (!fought) {
+        if (aAct == BCmd.PLOY) runPloy(b, atk, def)
+        if (dAct == BCmd.PLOY) runPloy(b, def, atk)
+        if (aAct == BCmd.SIEGE) {
+            val cut = 14 + atk.ldr / 8 + atk.troops / 4000 + if (atk.has(Skill.SIEGE)) 10 else 0
             b.wall = (b.wall - cut).clamp(0, 100)
             b.lines.add("공격군이 성벽을 깎았습니다. 성벽 ${b.wall}")
         }
         val aBefore = atk.troops
         val dBefore = def.troops
-        val toDef = damage(atk, def, aCmd, dCmd, b.wall)
-        val toAtk = damage(def, atk, dCmd, aCmd, 0)
+        val toDef = damage(atk, def, aAct, dAct, b.wall)
+        val toAtk = damage(def, atk, dAct, aAct, 0)
         def.troops -= toDef
         atk.troops -= toAtk
-        if (aCmd == BCmd.GUARD) atk.morale += 4
-        if (dCmd == BCmd.GUARD) def.morale += 4
+        if (aAct == BCmd.GUARD) atk.morale += 4
+        if (dAct == BCmd.GUARD) def.morale += 4
         val aLoss = if (aBefore > 0) toAtk * 1000 / aBefore else 0
         val dLoss = if (dBefore > 0) toDef * 1000 / dBefore else 0
         if (aLoss > dLoss) { atk.morale -= 5; def.morale += 2 } else if (dLoss > aLoss) { def.morale -= 5; atk.morale += 2 }
@@ -313,7 +336,7 @@ fun Game.battleRound(b: Battle, playerCmd: BCmd, duelPick: Int = -1) {
             b.lines.add("${aCmd.label} 대 ${dCmd.label}. 공격군 -${troopText(toAtk)}, 수비군 -${troopText(toDef)}")
         }
     }
-    if (b.lines.size == startLines) b.lines.add("${aCmd.label} 대 ${dCmd.label}. 서로 틈을 보지 못했습니다.")
+    if (b.lines.size == startLines) b.lines.add("${aCmd.label} 대 ${dCmd.label}. 서로 빈틈을 찾지 못했습니다.")
 
     when {
         b.defTroops <= 0 || b.defMorale <= 0 -> { b.result = 1; b.lines.add(if (b.defTroops <= 0) "수비군이 무너졌습니다." else "수비군의 사기가 바닥나 흩어졌습니다.") }
@@ -379,6 +402,7 @@ private fun Game.fleeOrCapture(o: Officer, lost: City, winner: Int) {
     o.status = Status.CAPTIVE
     o.captor = winner
     o.city = lost.id
+    o.wasRuler = isRuler
 }
 
 /** 전투 결과를 도시와 장수에 반영한다. */
@@ -453,6 +477,7 @@ fun Game.finishBattle(b: Battle) {
         o.status = Status.CAPTIVE
         o.captor = captor
         o.city = holder.id
+        o.wasRuler = wasRuler
         pickGovernor(cities[oldCity])
         if (wasRuler && fac(o.faction).alive) succeed(o.faction)
     }
@@ -469,7 +494,8 @@ fun Game.settleCaptives() {
         val captorRuler = off(fac(o.captor).ruler)
         val wasPlayers = o.faction == player
         val captorName = fac(o.captor).name
-        if (fac(o.captor).alive && chance((35 + (captorRuler.cha - 60) / 2 + (70 - o.loyalty) / 2).clamp(5, 85))) {
+        val rulerPride = if (o.wasRuler) 30 else 0
+        if (fac(o.captor).alive && chance((35 + (captorRuler.cha - 60) / 2 + (70 - o.loyalty) / 2 - rulerPride).clamp(3, 85))) {
             joinCaptor(o)
             if (wasPlayers) log("${o.name.j("이", "가")} 사로잡힌 뒤 ${captorName}에게 넘어갔습니다.", 2)
         } else {
@@ -486,6 +512,8 @@ private fun Game.joinCaptor(o: Officer) {
     o.acted = true
     if (cities[o.city].owner != o.faction) o.city = citiesOf(o.faction).firstOrNull()?.id ?: o.city
     o.captor = -1
+    o.wasRuler = false
+    pickGovernor(cities[o.city])
 }
 
 private fun Game.releaseCaptive(o: Officer) {
@@ -501,6 +529,8 @@ private fun Game.releaseCaptive(o: Officer) {
         o.found = true
     }
     o.captor = -1
+    o.wasRuler = false
+    if (o.status == Status.ACTIVE) pickGovernor(cities[o.city])
 }
 
 /** 플레이어의 포로 처리. action: 0 등용, 1 석방, 2 처단 */
@@ -511,8 +541,7 @@ fun Game.handleCaptive(id: Int, action: Int): Outcome {
     when (action) {
         0 -> {
             val rulerCha = off(fac(player).ruler).cha
-            val wasRuler = o.faction >= 0 && fac(o.faction).ruler == o.id && fac(o.faction).alive
-            val ch = (40 + (rulerCha - 60) / 2 + (75 - o.loyalty) / 2 - if (wasRuler) 40 else 0).clamp(3, 90)
+            val ch = (40 + (rulerCha - 60) / 2 + (75 - o.loyalty) / 2 - if (o.wasRuler) 40 else 0).clamp(3, 90)
             return if (chance(ch)) { joinCaptor(o); Outcome(true, "${o.name.j("이", "가")} 우리 편이 되었습니다.") }
             else { releaseCaptive(o); Outcome(true, "${o.name.j("이", "가")} 거절해 풀어 주었습니다.") }
         }

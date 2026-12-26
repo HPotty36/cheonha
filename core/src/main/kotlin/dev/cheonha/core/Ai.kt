@@ -28,6 +28,18 @@ fun Game.runCity(c: City, military: Boolean) {
             recruit(c.id, idle.maxByOrNull { it.cha }!!.id, free.maxByOrNull { it.total }!!.id)
             continue
         }
+        // 이웃 세력에 마음이 뜬 장수가 있으면 데려오려 한다.
+        if (front && c.gold >= POACH_GOLD + 300 && chance(20)) {
+            val waverer = World.adj[c.id].flatMap { inCity(it) }
+                .filter { it.faction != f && canAttack(f, it.faction) && fac(it.faction).ruler != it.id && it.loyalty < 55 }
+                .minByOrNull { it.loyalty }
+            if (waverer != null) {
+                val from = waverer.faction
+                val r = recruit(c.id, idle.maxByOrNull { it.cha }!!.id, waverer.id)
+                if (from == player && waverer.faction == f) log("${waverer.name.j("이", "가")} ${fac(f).name}에게 넘어갔습니다.", 2, c.id)
+                if (r.ok) continue
+            }
+        }
         if (hiddenIn(c.id).isNotEmpty() && chance(30)) { search(c.id, idle.maxByOrNull { it.cha }!!.id); continue }
         if (c.morale < 45 && c.food > 4000 + c.troops / 4) { develop(c.id, idle.maxByOrNull { it.cha }!!.id, Dev.RELIEF); continue }
         if (c.order < 60 && c.gold >= Dev.ORDER.gold) { develop(c.id, idle.maxByOrNull { it.war }!!.id, Dev.ORDER); continue }
@@ -119,13 +131,14 @@ private fun Game.aiAttack(f: Int) {
             if (!canAttack(f, t.owner)) continue
             if (t.owner >= 0 && turn < graceTurns(t.owner)) continue
             if (t.owner < 0 || t.troops <= 0) {
-                if (c.troops >= 2500 && bestScore < 100.0) { best = c to t; bestScore = 100.0 }
+                if (c.troops >= 2500 && c.food >= 250 && bestScore < 100.0) { best = c to t; bestScore = 100.0 }
                 continue
             }
             if (c.training < 55 || c.troops < 5000) continue
             val send = c.troops * 8 / 10
             if (c.food < send / 10) continue
-            val need = t.troops * (1.0 + t.wall / 150.0) * ratio
+            // 우호도가 높은 세력은 덜 노리고, 낮은 세력은 더 쉽게 친다.
+            val need = t.troops * (1.0 + t.wall / 150.0) * ratio * (0.5 + favor(f, t.owner) / 100.0)
             val score = send / need
             if (score > 1.0 && score > bestScore && bestScore < 100.0) { best = c to t; bestScore = score }
         }
@@ -152,11 +165,16 @@ private fun Game.aiDiplomacy(f: Int) {
 }
 
 private fun Game.aiPloy(f: Int) {
-    if (!chance(6)) return
+    if (!chance(10)) return
     for (c in citiesOf(f)) {
         val target = enemyNeighbors(c).firstOrNull { it.owner >= 0 && canAttack(f, it.owner) } ?: continue
         val schemer = idleIn(c.id).filter { it.int >= 75 }.maxByOrNull { it.int } ?: continue
-        rumor(c.id, schemer.id, target.id)
+        val victim = inCity(target.id).filter { fac(target.owner).ruler != it.id }.minByOrNull { it.loyalty }
+        if (victim != null && chance(50)) {
+            val before = victim.loyalty
+            discord(c.id, schemer.id, victim.id)
+            if (target.owner == player && victim.loyalty < before) log("${victim.name}의 마음을 흔드는 자가 있습니다. 충성도 $before → ${victim.loyalty}", 1, target.id)
+        } else rumor(c.id, schemer.id, target.id)
         return
     }
 }

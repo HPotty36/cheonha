@@ -1,5 +1,6 @@
 package dev.cheonha.app.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -60,7 +61,7 @@ fun TitleScreen(vm: Vm, tick: Int) {
         Tx("삼국지 턴제 전략", T.body, P.sub)
         Spacer(Modifier.weight(1.4f))
         if (auto != null) {
-            Btn("이어 하기", Modifier.fillMaxWidth(), primary = true) { vm.sound.play(dev.cheonha.app.Sfx.TAP); vm.load(0) }
+            Btn("이어 하기", Modifier.fillMaxWidth(), primary = true) { vm.sound.play(dev.cheonha.app.Sfx.TAP); if (!vm.load(0)) vm.say("저장 파일을 읽지 못했습니다.", false) }
             Tx(auto, T.label, P.sub, Modifier.padding(top = 6.dp, bottom = 14.dp, start = 4.dp))
         }
         Btn("새 게임", Modifier.fillMaxWidth(), primary = auto == null) { vm.go(Screen.NEW_GAME) }
@@ -78,6 +79,8 @@ fun NewGameScreen(vm: Vm) {
     var scn by remember { mutableIntStateOf(-1) }
     var ruler by remember { mutableStateOf("") }
     var difficulty by remember { mutableIntStateOf(1) }
+    var ask by remember { mutableStateOf("") }
+    BackHandler(enabled = scn >= 0) { scn = -1; ruler = "" }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(if (scn < 0) "시나리오" else World.scenarios[scn].name, onBack = {
             if (scn >= 0) { scn = -1; ruler = "" } else vm.screen = Screen.TITLE
@@ -136,17 +139,23 @@ fun NewGameScreen(vm: Vm) {
                 }
                 Spacer(Modifier.height(10.dp))
                 Btn(if (ruler.isEmpty()) "군주를 고르십시오" else "${ro(ruler)} 시작", Modifier.fillMaxWidth(), primary = true, enabled = ruler.isNotEmpty()) {
-                    vm.start(scn, ruler, difficulty)
+                    val auto = vm.saveInfo(0)
+                    if (auto != null) ask = "이어 하던 게임($auto)의 자동 저장이 새 게임으로 바뀝니다. 저장 칸에 따로 둔 게임은 그대로 남습니다."
+                    else vm.start(scn, ruler, difficulty)
                 }
             }
         }
     }
+    ConfirmSheet(ask, "새로 시작", onYes = { ask = ""; vm.start(scn, ruler, difficulty) }, onNo = { ask = "" })
 }
 
 @Composable
 fun LoadScreen(vm: Vm, tick: Int) {
     vm.observe()
     val inGame = vm.game != null
+    var ask by remember { mutableStateOf("") }
+    var askYes by remember { mutableStateOf("") }
+    var pending by remember { mutableStateOf({}) }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(if (inGame) "저장과 불러오기" else "불러오기", onBack = { vm.screen = if (inGame) Screen.MAIN else Screen.TITLE })
         Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -161,14 +170,21 @@ fun LoadScreen(vm: Vm, tick: Int) {
                         Tx(info ?: "비어 있음", T.small, P.sub)
                     }
                     if (inGame && slot > 0) {
-                        Btn("저장") { if (vm.save(slot)) { vm.say("저장했습니다."); vm.bump() } else vm.say("지금은 저장할 수 없습니다.", false) }
+                        Btn("저장") {
+                            val doSave = { if (vm.save(slot)) { vm.say("저장했습니다."); vm.bump() } else vm.say("저장하지 못했습니다.", false) }
+                            if (info != null) { ask = "저장 ${slot}에 있는 게임($info)을 덮어씁니다."; askYes = "덮어쓰기"; pending = doSave } else doSave()
+                        }
                         Spacer(Modifier.width(8.dp))
                     }
-                    Btn("불러오기", enabled = info != null) { if (!vm.load(slot)) vm.say("저장 파일을 읽지 못했습니다.", false) }
+                    Btn("불러오기", enabled = info != null) {
+                        val doLoad = { if (!vm.load(slot)) vm.say("저장 파일을 읽지 못했습니다.", false) }
+                        if (inGame) { ask = "지금 게임에서 저장하지 않은 진행은 사라집니다."; askYes = "불러오기"; pending = doLoad } else doLoad()
+                    }
                 }
             }
         }
     }
+    ConfirmSheet(ask, askYes, onYes = { ask = ""; pending() }, onNo = { ask = "" })
 }
 
 @Composable
@@ -193,7 +209,7 @@ fun SettingsScreen(vm: Vm, tick: Int) {
             Divider()
             SettingRow("배경 음악", "", vm.sound.musicOn) { vm.setMusic(it) }
             Divider()
-            SettingRow("전투 건너뛰기", "전투를 자동으로 처리하고 결과만 봅니다.", vm.game?.skipBattles ?: false) { vm.setSkipBattles(it) }
+            SettingRow("전투 건너뛰기", "전투를 자동으로 처리하고 결과만 봅니다.", vm.skipBattles) { vm.setSkipBattles(it) }
             Divider()
             if (inGame) {
                 Spacer(Modifier.height(20.dp))
@@ -230,7 +246,7 @@ fun ToastHost(vm: Vm) {
     val seq = vm.toastSeq
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(seq) {
-        if (seq > 0 && vm.toast.isNotEmpty()) { shown = true; delay(2600); shown = false }
+        if (seq > vm.toastShown && vm.toast.isNotEmpty()) { vm.toastShown = seq; shown = true; delay(2600); shown = false }
     }
     Box(Modifier.fillMaxSize().padding(top = 56.dp, start = 16.dp, end = 16.dp), contentAlignment = Alignment.TopCenter) {
         AnimatedVisibility(shown, enter = fadeIn(), exit = fadeOut()) {

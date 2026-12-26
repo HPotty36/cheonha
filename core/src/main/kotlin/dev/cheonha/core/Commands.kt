@@ -2,6 +2,9 @@ package dev.cheonha.core
 
 class Outcome(val ok: Boolean, val msg: String)
 
+/** 다른 세력의 장수를 등용하려 할 때 드는 예물 */
+const val POACH_GOLD = 200
+
 private fun fail(msg: String) = Outcome(false, msg)
 private fun done(msg: String) = Outcome(true, msg)
 
@@ -22,8 +25,11 @@ fun devGain(o: Officer, kind: Dev): Int = when (kind) {
     Dev.RELIEF -> (o.cha / 8 + 5) * (if (o.skill == Skill.VIRTUE) 3 else 2) / 2
 }
 
-fun draftAmount(o: Officer): Int =
-    (1500 + o.cha * 25) * (if (o.skill == Skill.RECRUITER || o.skill == Skill.VIRTUE) 13 else 10) / 10
+/** 민심이 낮으면 덜 모인다. 민심 100이면 그대로, 20이면 60%. */
+fun draftAmount(o: Officer, c: City): Int {
+    val base = (1500 + o.cha * 25) * (if (o.skill == Skill.RECRUITER || o.skill == Skill.VIRTUE) 13 else 10) / 10
+    return minOf(base * (50 + c.morale / 2) / 100, c.gold * 8, c.pop / 10)
+}
 
 fun trainGain(o: Officer): Int = (o.ldr / 7 + 5) * (if (o.skill == Skill.DRILL) 3 else 2) / 2
 
@@ -39,6 +45,14 @@ fun Game.develop(cityId: Int, offId: Int, kind: Dev): Outcome {
     val o = actor(cityId, offId) ?: return fail("이 장수는 지금 움직일 수 없습니다.")
     if (c.gold < kind.gold) return fail("금이 부족합니다. ${kind.gold} 필요합니다.")
     if (c.food < kind.food) return fail("군량이 부족합니다. ${kind.food} 필요합니다.")
+    val full = when (kind) {
+        Dev.AGRI -> c.agri >= c.agriCap
+        Dev.COMM -> c.comm >= c.commCap
+        Dev.ORDER -> c.order >= 100
+        Dev.WALL -> c.wall >= 100
+        Dev.RELIEF -> c.morale >= 100
+    }
+    if (full) return fail("이미 가장 높습니다. 더 올릴 수 없습니다.")
     val gain = devGain(o, kind) + rnd(4)
     val before: Int
     val after: Int
@@ -60,8 +74,7 @@ fun Game.draft(cityId: Int, offId: Int): Outcome {
     val c = cities[cityId]
     val o = actor(cityId, offId) ?: return fail("이 장수는 지금 움직일 수 없습니다.")
     if (c.pop < 30000) return fail("인구가 너무 적어 징병할 수 없습니다.")
-    var n = draftAmount(o)
-    n = minOf(n, c.gold * 8, c.pop / 10)
+    val n = draftAmount(o, c)
     if (n < 500) return fail("금이 부족합니다. 병사 8명에 금 1이 듭니다.")
     c.gold -= n / 8
     c.pop -= n
@@ -125,7 +138,7 @@ fun Game.search(cityId: Int, offId: Int): Outcome {
     if (chance(35)) {
         val g = 60 + rnd(240)
         c.gold += g
-        return done("${o.name}: 묻혀 있던 금 ${g}을 찾았습니다.")
+        return done("${o.name}: 묻혀 있던 금을 찾았습니다. 금 +$g")
     }
     return done("${o.name}: 찾은 것이 없습니다.")
 }
@@ -148,6 +161,9 @@ fun Game.recruit(cityId: Int, offId: Int, targetId: Int): Outcome {
     val isFree = t.status == Status.FREE && t.city == cityId && t.found
     val isEnemy = t.status == Status.ACTIVE && t.faction != c.owner && World.adjacent(cityId, t.city) && fac(t.faction).ruler != t.id
     if (!isFree && !isEnemy) return fail("등용할 수 없는 장수입니다.")
+    if (isEnemy && !canAttack(c.owner, t.faction)) return fail("동맹이나 정전 중인 세력의 장수는 건드릴 수 없습니다.")
+    if (isEnemy && c.gold < POACH_GOLD) return fail("다른 세력의 장수를 부르려면 예물로 금 $POACH_GOLD 이 필요합니다.")
+    if (isEnemy) c.gold -= POACH_GOLD
     o.acted = true
     val ch = recruitChance(o, t)
     if (!chance(ch)) {
@@ -242,7 +258,7 @@ fun Game.proposeTruce(cityId: Int, offId: Int, target: Int): Outcome {
     c.gold -= 500
     fac(c.owner).truce[target] = turn + 12
     fac(target).truce[c.owner] = turn + 12
-    return done("${o.name}: ${fac(target).name.j("과", "와")} 1년 정전했습니다.")
+    return done("${o.name}: ${fac(target).name.j("과", "와")} 1년간 정전하기로 했습니다.")
 }
 
 /** 금 300을 보내 우호도를 올린다. */
@@ -273,6 +289,7 @@ fun Game.rumor(cityId: Int, offId: Int, targetCity: Int): Outcome {
     val o = actor(cityId, offId) ?: return fail("이 장수는 지금 움직일 수 없습니다.")
     if (!ployTarget(cityId, targetCity)) return fail("이웃한 다른 세력의 도시를 고르십시오.")
     val t = cities[targetCity]
+    if (!canAttack(cities[cityId].owner, t.owner)) return fail("동맹이나 정전 중인 세력에는 계략을 쓸 수 없습니다.")
     o.acted = true
     if (!chance(ployChance(o, targetCity))) return done("${o.name}: ${t.name}에 퍼뜨린 소문이 통하지 않았습니다.")
     t.morale = (t.morale - 8 - rnd(8)).clamp(0, 100)
@@ -286,6 +303,7 @@ fun Game.discord(cityId: Int, offId: Int, targetId: Int): Outcome {
     val o = actor(cityId, offId) ?: return fail("이 장수는 지금 움직일 수 없습니다.")
     val t = officers[targetId]
     if (t.status != Status.ACTIVE || !ployTarget(cityId, t.city) || fac(t.faction).ruler == t.id) return fail("이웃한 다른 세력의 장수를 고르십시오. 군주는 안 됩니다.")
+    if (!canAttack(cities[cityId].owner, t.faction)) return fail("동맹이나 정전 중인 세력에는 계략을 쓸 수 없습니다.")
     o.acted = true
     if (!chance(ployChance(o, t.city))) return done("${o.name}: ${t.name.j("을", "를")} 흔들지 못했습니다.")
     val before = t.loyalty

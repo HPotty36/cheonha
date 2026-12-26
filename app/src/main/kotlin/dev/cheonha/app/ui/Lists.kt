@@ -51,7 +51,7 @@ fun OfficersScreen(vm: Vm, tick: Int) {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("장수", onBack = { vm.screen = Screen.MAIN })
         Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for ((i, name) in listOf("내 장수", "내 땅의 재야", "다른 세력").withIndex()) Chip(name, tab == i) { tab = i }
+            for ((i, name) in listOf("내 장수", "내 땅의 재야", "다른 세력").withIndex()) Chip(name, tab == i) { tab = i; if (i != 0 && sort == 5) sort = 0 }
         }
         Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Tx("정렬", T.label, P.sub)
@@ -156,11 +156,11 @@ fun CaptiveSheet(vm: Vm, tick: Int) {
             val from = if (o.faction >= 0 && vm.g.fac(o.faction).alive) vm.g.fac(o.faction).name + " 소속" else "돌아갈 세력 없음"
             Tx(from + if (vm.g.pendingCaptives.size > 1) " · 남은 포로 ${vm.g.pendingCaptives.size}명" else "", T.small, P.sub)
             Spacer(Modifier.height(14.dp))
-            Btn("등용을 권한다", Modifier.fillMaxWidth(), primary = true) { vm.captive(cur, 0) }
-            Tx("거절하면 풀어 줍니다.", T.label, P.sub, Modifier.padding(top = 4.dp, bottom = 10.dp, start = 4.dp))
+            Btn("등용 권유", Modifier.fillMaxWidth(), primary = true) { vm.captive(cur, 0) }
+            Tx("등용을 거절하면 풀어 줍니다.", T.label, P.sub, Modifier.padding(top = 4.dp, bottom = 10.dp, start = 4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Btn("풀어 준다", Modifier.weight(1f)) { vm.captive(cur, 1) }
-                Btn("처단한다", Modifier.weight(1f)) { vm.captive(cur, 2) }
+                Btn("석방", Modifier.weight(1f)) { vm.captive(cur, 1) }
+                Btn("처단", Modifier.weight(1f)) { vm.captive(cur, 2) }
             }
         }
     }

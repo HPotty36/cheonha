@@ -122,7 +122,7 @@ fun Tx(text: String, style: TextStyle = T.body, color: Color = P.ink, modifier: 
 }
 
 @Composable
-fun Btn(text: String, modifier: Modifier = Modifier, primary: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+fun Btn(text: String, modifier: Modifier = Modifier, primary: Boolean = false, enabled: Boolean = true, compact: Boolean = false, onClick: () -> Unit) {
     val p = P
     val bg = when { !enabled -> p.raised; primary -> p.ink; else -> p.surface }
     val fg = when { !enabled -> p.sub; primary -> p.bg; else -> p.ink }
@@ -133,7 +133,7 @@ fun Btn(text: String, modifier: Modifier = Modifier, primary: Boolean = false, e
             .background(bg)
             .then(if (primary || !enabled) Modifier else Modifier.border(1.dp, p.line, RoundedCornerShape(12.dp)))
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = if (compact) 4.dp else 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) { Tx(text, T.bodyB, fg, maxLines = 1) }
 }
@@ -228,6 +228,21 @@ fun Sheet(visible: Boolean, onClose: () -> Unit, title: String, onBack: (() -> U
                     if (closable) Tx("닫기", T.small, p.sub, Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClose).padding(8.dp))
                 }
                 content()
+            }
+        }
+    }
+}
+
+/** 되돌릴 수 없는 일을 하기 전에 한 번 묻는다. message 가 비어 있으면 닫혀 있다. */
+@Composable
+fun ConfirmSheet(message: String, yes: String, onYes: () -> Unit, onNo: () -> Unit) {
+    Sheet(message.isNotEmpty(), onClose = onNo, title = "확인") {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
+            Tx(message, T.body)
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Btn("취소", Modifier.weight(1f), onClick = onNo)
+                Btn(yes, Modifier.weight(1f), primary = true, onClick = onYes)
             }
         }
     }

@@ -11,11 +11,11 @@
 초상화와 장식 없이 글자와 색으로만 정리했고, 폰을 세로로 들고 한 손으로 한 턴을 넘깁니다.
 
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3E8E41?style=flat-square&logo=android&logoColor=white)](#설치)
-[![버전](https://img.shields.io/badge/version-0.1.0-1B1B1B?style=flat-square)](../../releases)
+[![버전](https://img.shields.io/badge/version-0.1.1-1B1B1B?style=flat-square)](../../releases)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](build.gradle.kts)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-UI-2F5DA8?style=flat-square&logo=jetpackcompose&logoColor=white)](app/build.gradle.kts)
 [![오프라인](https://img.shields.io/badge/network-none-75726B?style=flat-square)](app/src/main/AndroidManifest.xml)
-[![테스트](https://img.shields.io/badge/core%20tests-13-C8372D?style=flat-square)](core/src/test/kotlin/dev/cheonha/core/CoreTest.kt)
+[![테스트](https://img.shields.io/badge/core%20tests-17-C8372D?style=flat-square)](core/src/test/kotlin/dev/cheonha/core/CoreTest.kt)
 
 [**내려받기**](../../releases) · [기능](#기능) · [게임 규칙](#게임-규칙) · [구조](#구조) · [직접 빌드하기](#직접-빌드하기) · [English](README.en.md)
 
@@ -30,7 +30,7 @@
 
 ## 설치
 
-[릴리스](../../releases)에서 `cheonha-0.1.0.apk`를 받아 설치합니다. 안드로이드 8.0 이상이면 됩니다.
+[릴리스](../../releases)에서 `cheonha-0.1.1.apk`를 받아 설치합니다. 안드로이드 8.0 이상이면 됩니다.
 
 - 인터넷 권한이 없습니다. 모든 것이 기기 안에서 돌아갑니다.
 - 저장 파일은 앱 안에만 있습니다. 앱을 지우면 함께 지워집니다.
@@ -69,7 +69,7 @@
 
 - **돌격 · 사격 · 수비**는 가위바위보입니다. 돌격은 사격에, 사격은 수비에, 수비는 돌격에 강합니다.
 - **계략**은 지력으로 겨루고, 통하면 화공·혼란·매복 중 하나가 일어납니다.
-- **일기토**는 장수를 골라 내보냅니다. 이기면 적의 사기가 크게 꺾이고 상대 장수를 잡을 수도 있습니다.
+- **일기토**는 장수를 골라 내보냅니다. 이기면 적의 사기가 크게 꺾이고 상대 장수를 잡을 수도 있습니다. 한 전투에 한 번만 청할 수 있고, 상대가 응하지 않으면 그 라운드는 공격하지 못합니다.
 - **공성**은 성벽을 깎습니다. 성벽이 남아 있으면 수비 측이 받는 피해가 줄어듭니다.
 - 상대 총대장의 성향(맹장, 지략가 등)이 화면에 나오므로 다음 수를 짐작할 수 있습니다.
 
@@ -90,11 +90,13 @@
 | 시간 | 1턴 = 1개월. 금은 매달, 군량은 9월에 한 번 들어옵니다. |
 | 자원 | 금과 군량은 도시마다 따로 가집니다. 이웃 도시로 옮길 수 있습니다. |
 | 병력 | 매달 군량을 먹습니다. 군량이 떨어지면 병사가 흩어집니다. |
-| 민심·치안 | 낮으면 수입이 줄고 도적과 민란이 일어납니다. |
-| 충성 | 낮은 장수는 적의 등용에 넘어가거나 떠납니다. 포상으로 올립니다. |
+| 치안 | 낮으면 수입이 줄고 도적이 들끓습니다. |
+| 민심 | 낮으면 징병이 덜 되고 민란이 일어납니다. |
+| 충성 | 충성도가 낮은 장수는 이웃 세력의 등용에 넘어가거나 떠납니다. 이웃 세력은 이간으로 충성도를 깎기도 합니다. 포상으로 올립니다. |
+| 외교 | 동맹과 정전 중에는 서로 공격하지도, 등용이나 계략을 쓰지도 못합니다. 우호도가 높은 세력은 덜 공격해 옵니다. |
 | 재해 | 홍수, 메뚜기 떼, 역병, 풍년과 흉년 |
-| 초반 | 시작하고 6개월 동안 컴퓨터 세력은 남의 성을 치지 않습니다. 플레이어에게는 12개월(쉬움 18, 어려움 6)을 줍니다. |
-| 승패 | 모든 도시를 차지하면 통일, 도시를 모두 잃으면 멸망 |
+| 초반 | 시작하고 6개월 동안 컴퓨터 세력은 남의 성을 치지 않습니다. 플레이어에게는 12개월(쉬움 18, 어려움 6)을 주고, 남은 기간을 화면 위에 보여 줍니다. |
+| 승패 | 모든 도시를 차지하면 통일입니다. 도시를 모두 잃거나, 군주가 죽었는데 뒤를 이을 장수가 없으면 멸망합니다. |
 
 저장한 뒤 다시 불러와도 같은 선택에는 같은 결과가 나옵니다. 난수 상태를 저장 파일에 함께 넣기 때문입니다.
 
