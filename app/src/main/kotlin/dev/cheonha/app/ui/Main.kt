@@ -1,0 +1,278 @@
+package dev.cheonha.app.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.dp
+import dev.cheonha.app.Screen
+import dev.cheonha.app.Sfx
+import dev.cheonha.app.Vm
+import dev.cheonha.core.City
+import dev.cheonha.core.Game
+import dev.cheonha.core.World
+import dev.cheonha.core.approxTroopText
+import dev.cheonha.core.foodHarvest
+import dev.cheonha.core.foodUpkeep
+import dev.cheonha.core.goldIncome
+import dev.cheonha.core.toggleDelegate
+import dev.cheonha.core.troopText
+
+@Composable
+fun MainScreen(vm: Vm, tick: Int) {
+    vm.observe()
+    val g = vm.g
+    var category by remember { mutableIntStateOf(-1) }
+    if (vm.selected !in g.cities.indices) vm.selected = g.citiesOf(g.player).firstOrNull()?.id ?: 0
+    val city = g.cities[vm.selected]
+    Column(Modifier.fillMaxSize()) {
+        TopBar(vm, g, tick)
+        MapView(vm, g, tick, Modifier.weight(1f).fillMaxWidth())
+        Divider()
+        CityPanel(vm, g, city, tick, onCategory = { vm.sound.play(Sfx.TAP); category = it })
+    }
+    CommandSheet(vm, tick, city.id, category, onClose = { category = -1 })
+    ReportSheet(vm, tick)
+}
+
+@Composable
+private fun TopBar(vm: Vm, g: Game, tick: Int) {
+    vm.observe()
+    val me = g.fac(g.player)
+    val idle = g.citiesOf(g.player).sumOf { g.idleIn(it.id).size }
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Tx(g.dateText, T.title)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Dot(factionColor(me.color), 8)
+                Spacer(Modifier.width(6.dp))
+                Tx("${me.name} · 도시 ${g.citiesOf(g.player).size} · 쉬는 장수 $idle", T.label, P.sub)
+            }
+        }
+        for ((label, screen) in listOf("장수" to Screen.OFFICERS, "세력" to Screen.FACTIONS, "설정" to Screen.SETTINGS)) {
+            Tx(label, T.small, P.ink, Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.go(screen) }.padding(horizontal = 10.dp, vertical = 10.dp))
+        }
+        Tx("보고", T.small, if (g.report.isEmpty()) P.sub else P.ink, Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.sound.play(Sfx.TAP); vm.showReport = true }.padding(horizontal = 10.dp, vertical = 10.dp))
+    }
+}
+
+@Composable
+private fun MapView(vm: Vm, g: Game, tick: Int, modifier: Modifier) {
+    vm.observe()
+    val p = P
+    val measurer = rememberTextMeasurer()
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var pan by remember { mutableStateOf(Offset.Zero) }
+    var size by remember { mutableStateOf(Offset(1f, 1f)) }
+    // 지도 좌표(0..96, 0..108)를 화면 좌표로 바꾼다.
+    fun base(): Float = minOf(size.x / 100f, size.y / 112f)
+    fun toScreen(x: Int, y: Int): Offset {
+        val s = base() * zoom
+        val cx = size.x / 2f
+        val cy = size.y / 2f
+        return Offset(cx + (x - 47f) * s + pan.x, cy + (y - 53f) * s + pan.y)
+    }
+    val selected = vm.selected
+    val player = g.player
+    Canvas(
+        modifier.clipToBounds().background(p.bg)
+            .pointerInput(Unit) {
+                detectTransformGestures { _, drag, z, _ ->
+                    zoom = (zoom * z).coerceIn(1f, 3.2f)
+                    val limit = base() * zoom * 60f
+                    pan = Offset((pan.x + drag.x).coerceIn(-limit, limit), (pan.y + drag.y).coerceIn(-limit, limit))
+                }
+            }
+            .pointerInput(tick) {
+                detectTapGestures { tap ->
+                    val hit = g.cities.minByOrNull { (toScreen(it.x, it.y) - tap).getDistance() }
+                    if (hit != null && (toScreen(hit.x, hit.y) - tap).getDistance() < 36.dp.toPx()) {
+                        vm.sound.play(Sfx.TAP)
+                        vm.selected = hit.id
+                    }
+                }
+            },
+    ) {
+        if (tick < 0) return@Canvas
+        size = Offset(this.size.width, this.size.height)
+        val r = (5.dp.toPx() * (0.8f + zoom * 0.25f))
+        for ((a, b, water) in World.roads) {
+            val ca = g.cities[a]
+            val cb = g.cities[b]
+            drawLine(
+                if (water) p.water else p.line, toScreen(ca.x, ca.y), toScreen(cb.x, cb.y),
+                strokeWidth = if (water) 2.dp.toPx() else 1.5.dp.toPx(),
+                pathEffect = if (water) PathEffect.dashPathEffect(floatArrayOf(10f, 8f)) else null,
+            )
+        }
+        // 고른 도시에서 갈 수 있는 길을 짙게 보여 준다.
+        if (selected in g.cities.indices) {
+            val sc = g.cities[selected]
+            for (n in World.adj[selected]) {
+                val nc = g.cities[n]
+                drawLine(p.ink.copy(alpha = 0.55f), toScreen(sc.x, sc.y), toScreen(nc.x, nc.y), strokeWidth = 2.dp.toPx())
+            }
+        }
+        for (c in g.cities) {
+            val o = toScreen(c.x, c.y)
+            val color = if (c.owner >= 0) factionColor(g.fac(c.owner).color) else p.sub
+            if (c.owner >= 0) drawCircle(color, r, o) else {
+                drawCircle(p.bg, r, o)
+                drawCircle(color, r, o, style = Stroke(1.5.dp.toPx()))
+            }
+            if (c.id == selected) drawCircle(p.ink, r + 4.dp.toPx(), o, style = Stroke(2.dp.toPx()))
+            // 내 도시에 쉬는 장수가 있으면 작은 점으로 알린다.
+            if (c.owner == player && g.idleIn(c.id).isNotEmpty()) drawCircle(p.ink, 2.5.dp.toPx(), o + Offset(r + 1.dp.toPx(), -r - 1.dp.toPx()))
+            val label = measurer.measure(c.name, if (c.id == selected) T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) else T.label)
+            drawText(label, color = if (c.owner == player || c.id == selected) p.ink else p.sub, topLeft = Offset(o.x - label.size.width / 2f, o.y + r + 2.dp.toPx()))
+        }
+    }
+}
+
+private fun stateColor(v: Int, p: Palette): Color = when { v < 35 -> p.bad; v < 55 -> p.warn; else -> p.ink }
+
+@Composable
+private fun CityPanel(vm: Vm, g: Game, c: City, tick: Int, onCategory: (Int) -> Unit) {
+    vm.observe()
+    val p = P
+    val mine = c.owner == g.player
+    Column(Modifier.fillMaxWidth().background(p.surface).padding(horizontal = 20.dp, vertical = 14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Dot(if (c.owner >= 0) factionColor(g.fac(c.owner).color) else p.sub, 12)
+            Spacer(Modifier.width(8.dp))
+            Tx(c.name, T.title)
+            Spacer(Modifier.width(8.dp))
+            val owner = if (c.owner >= 0) g.fac(c.owner).name else "주인 없음"
+            val gov = if (c.governor >= 0) " · 태수 ${g.off(c.governor).name}" else ""
+            Tx(if (mine) "태수 ${if (c.governor >= 0) g.off(c.governor).name else "없음"}" else owner + gov, T.small, p.sub, Modifier.weight(1f), maxLines = 1)
+            if (mine) {
+                Tx("내정 위임", T.label, p.sub)
+                Spacer(Modifier.width(6.dp))
+                Toggle(c.delegate) { g.toggleDelegate(c.id); vm.sound.play(Sfx.TAP); vm.bump() }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        if (mine || g.visible(c)) {
+            Row(Modifier.fillMaxWidth()) {
+                Stat("병력", troopText(c.troops), Modifier.weight(1f))
+                Stat("훈련", "${c.training}", Modifier.weight(1f), if (c.training < 40) p.warn else p.ink)
+                Stat("사기", "${c.spirit}", Modifier.weight(1f), stateColor(c.spirit, p))
+                Stat("성벽", "${c.wall}", Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth()) {
+                Stat("인구", troopText(c.pop), Modifier.weight(1f))
+                Stat("민심", "${c.morale}", Modifier.weight(1f), stateColor(c.morale, p))
+                Stat("치안", "${c.order}", Modifier.weight(1f), stateColor(c.order, p))
+                Stat("농업·상업", "${c.agri}·${c.comm}", Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth()) {
+                Stat("금", "%,d".format(c.gold), Modifier.weight(1f), note = "+${goldIncome(c)}")
+                val eat = foodUpkeep(c)
+                val months = if (eat > 0) c.food / eat else 99
+                Stat("군량", "%,d".format(c.food), Modifier.weight(1f), if (months < 4) p.bad else p.ink, note = "-$eat · 9월 +${troopText(foodHarvest(c))}")
+            }
+        } else {
+            Row(Modifier.fillMaxWidth()) {
+                Stat("병력", if (c.owner >= 0) approxTroopText(c.troops) else "없음", Modifier.weight(1f))
+                Stat("성벽", "${c.wall}", Modifier.weight(1f))
+                Stat("장수", if (c.owner >= 0) "${g.inCity(c.id).size}명" else "-", Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(6.dp))
+            val note = when {
+                c.owner < 0 -> "주인 없는 땅입니다. 이웃한 내 도시에서 출진하면 바로 차지합니다."
+                g.allied(g.player, c.owner) -> "동맹 세력의 도시입니다."
+                g.truced(g.player, c.owner) -> "정전 중인 세력의 도시입니다."
+                else -> "정찰하면 여섯 달 동안 정확한 정보가 보입니다."
+            }
+            Tx(note, T.small, p.sub)
+        }
+        Spacer(Modifier.height(12.dp))
+        if (mine) {
+            val idle = g.idleIn(c.id).size
+            val all = g.inCity(c.id).size
+            Tx("장수 ${all}명 중 ${idle}명이 쉬고 있습니다", T.label, if (idle > 0) p.ink else p.sub)
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for ((i, name) in listOf("내정", "군사", "인사", "외교", "계략").withIndex()) {
+                    Btn(name, Modifier.weight(1f)) { onCategory(i) }
+                }
+            }
+        } else {
+            val near = World.adj[c.id].map { g.cities[it] }.filter { it.owner == g.player }
+            if (near.isNotEmpty()) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Tx("이웃한 내 도시", T.label, p.sub)
+                    for (n in near) Chip(n.name, false) { vm.sound.play(Sfx.TAP); vm.selected = n.id }
+                }
+            } else Tx("이웃한 내 도시가 없습니다.", T.label, p.sub)
+        }
+        Spacer(Modifier.height(10.dp))
+        Btn("턴 종료", Modifier.fillMaxWidth(), primary = true) { vm.endTurn() }
+    }
+}
+
+@Composable
+fun ReportSheet(vm: Vm, tick: Int) {
+    vm.observe()
+    val g = vm.g
+    Sheet(vm.showReport, onClose = { vm.showReport = false }, title = "지난달 보고") {
+        vm.observe()
+        val entries = g.report.sortedByDescending { it.level }
+        if (entries.isEmpty()) {
+            Tx("특별한 일이 없었습니다.", T.body, P.sub, Modifier.padding(20.dp))
+        } else {
+            LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                items(entries) { e ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                            .clickable(enabled = e.city >= 0) { vm.selected = e.city; vm.showReport = false }
+                            .padding(vertical = 9.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Box(Modifier.padding(top = 6.dp)) { Dot(when (e.level) { 2 -> P.bad; 1 -> P.warn; else -> P.line }, 8) }
+                        Spacer(Modifier.width(10.dp))
+                        Tx(e.text, T.body, if (e.level == 0) P.sub else P.ink)
+                    }
+                }
+                item { Spacer(Modifier.height(16.dp)) }
+            }
+        }
+    }
+}

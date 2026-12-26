@@ -1,0 +1,235 @@
+package dev.cheonha.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CoreTest {
+    private fun game(scn: Int = 0, ruler: String = "조조", seed: Long = 7L) = Setup.newGame(scn, ruler, 1, seed)
+
+    @Test fun mapIsConnected() {
+        val seen = mutableSetOf(0)
+        val queue = ArrayDeque(listOf(0))
+        while (queue.isNotEmpty()) for (n in World.adj[queue.removeFirst()]) if (seen.add(n)) queue.add(n)
+        assertEquals(World.cityDefs.size, seen.size)
+        assertEquals(42, World.cityDefs.size)
+    }
+
+    @Test fun scenariosAreConsistent() {
+        assertEquals(3, World.scenarios.size)
+        for (s in World.scenarios) for (info in Setup.rulers(s.id)) {
+            val g = Setup.newGame(s.id, info.name, 1, 1L)
+            for (f in g.factions) {
+                assertTrue("${s.name} ${f.name} 군주 없음", f.ruler >= 0)
+                val r = g.off(f.ruler)
+                assertEquals(Status.ACTIVE, r.status)
+                assertEquals("${s.name} ${f.name} 군주가 자기 도시에 없음", f.id, g.cities[r.city].owner)
+            }
+            for (o in g.officers) if (o.status == Status.ACTIVE) assertEquals("${s.name} ${o.name}", o.faction, g.cities[o.city].owner)
+            assertTrue(info.officers >= 1)
+        }
+        assertTrue(Setup.officerDefs.size >= 150)
+        assertEquals(Setup.officerDefs.size, Setup.officerDefs.map { it.name }.toSet().size)
+    }
+
+    @Test fun developRaisesStatAndSpendsGold() {
+        val g = game()
+        val c = g.citiesOf(g.player)[0]
+        c.gold = 1000
+        val o = g.idleIn(c.id)[0]
+        val before = c.agri
+        val r = g.develop(c.id, o.id, Dev.AGRI)
+        assertTrue(r.ok)
+        assertTrue(c.agri > before)
+        assertEquals(920, c.gold)
+        assertTrue(o.acted)
+        assertFalse(g.develop(c.id, o.id, Dev.AGRI).ok)
+    }
+
+    @Test fun draftNeedsGold() {
+        val g = game()
+        val c = g.citiesOf(g.player)[0]
+        c.gold = 0
+        assertFalse(g.draft(c.id, g.idleIn(c.id)[0].id).ok)
+        c.gold = 1000
+        val before = c.troops
+        assertTrue(g.draft(c.id, g.idleIn(c.id)[0].id).ok)
+        assertTrue(c.troops > before)
+    }
+
+    @Test fun cannotAttackAlly() {
+        val g = game(1, "조조")
+        val yuan = g.factions.first { it.name == "원소" }.id
+        g.fac(g.player).ally[yuan] = 99
+        g.fac(yuan).ally[g.player] = 99
+        val from = g.cities[World.cityId("복양")]
+        val to = g.cities[World.cityId("업")]
+        val r = g.launchAttack(from.id, to.id, listOf(g.idleIn(from.id)[0].id), from.troops)
+        assertFalse(r.ok)
+    }
+
+    @Test fun overwhelmingAttackTakesCity() {
+        var wins = 0
+        for (seed in 1L..20L) {
+            val g = game(1, "조조", seed)
+            g.skipBattles = true
+            val from = g.cities[World.cityId("허창")]
+            val to = g.cities[World.cityId("여남")]
+            from.troops = 60000; from.training = 90; from.spirit = 90; from.food = 99999
+            val team = g.idleIn(from.id).sortedByDescending { it.ldr }.take(5).map { it.id }
+            assertTrue(g.launchAttack(from.id, to.id, team, 55000).ok)
+            if (to.owner == g.player) wins++
+        }
+        assertTrue("20번 중 $wins 번 승리", wins >= 17)
+    }
+
+    @Test fun weakAttackFails() {
+        var wins = 0
+        for (seed in 1L..20L) {
+            val g = game(1, "유비", seed)
+            g.skipBattles = true
+            val from = g.cities[World.cityId("여남")]
+            val to = g.cities[World.cityId("허창")]
+            from.food = 99999
+            val team = g.idleIn(from.id).take(3).map { it.id }
+            g.launchAttack(from.id, to.id, team, from.troops)
+            if (to.owner == g.player) wins++
+        }
+        assertTrue("20번 중 $wins 번 승리", wins <= 2)
+    }
+
+    @Test fun interactiveBattleStepsAndEnds() {
+        val g = game(1, "조조")
+        val from = g.cities[World.cityId("허창")]
+        val to = g.cities[World.cityId("여남")]
+        from.food = 99999
+        g.launchAttack(from.id, to.id, g.idleIn(from.id).take(3).map { it.id }, 30000)
+        val b = g.battle!!
+        var n = 0
+        while (b.result == 0 && n++ < 20) g.battleRound(b, BCmd.SHOOT)
+        assertTrue(b.result != 0)
+        assertTrue(b.round <= Battle.MAX_ROUNDS)
+        g.finishBattle(b)
+        assertEquals(null, g.battle)
+    }
+
+    @Test fun saveRoundTripKeepsFuture() {
+        val a = game(1, "손책", 42L)
+        a.skipBattles = true
+        repeat(6) { a.endTurn() }
+        val b = Save.decode(Save.encode(a))
+        repeat(12) { a.endTurn(); b.endTurn() }
+        assertEquals(Save.encode(a), Save.encode(b))
+    }
+
+    @Test fun defendingPausesTurnAndResumes() {
+        val g = game(1, "유비", 5L)
+        var fought = false
+        for (m in 1..120) {
+            if (g.over != 0) break
+            g.endTurn()
+            val b = g.battle
+            if (b != null) {
+                assertEquals(g.player, b.defFaction)
+                assertTrue(g.resolving)
+                assertTrue("휴전기 안에 공격받음: ${g.turn}", g.turn >= g.graceTurns(g.player))
+                val restored = Save.decode(Save.encode(g))
+                assertTrue(restored.battle != null && restored.resolving)
+                var n = 0
+                while (b.result == 0 && n++ < 20) g.battleRound(b, BCmd.GUARD)
+                g.finishBattle(b)
+                g.advance()
+                fought = true
+            }
+            assertFalse(g.resolving && g.battle == null)
+        }
+        assertTrue("120달 동안 한 번도 공격받지 않음", fought || g.over != 0)
+    }
+
+    @Test fun everyCommandRuns() {
+        val g = game(1, "조조", 9L)
+        val me = g.player
+        val c = g.cities[World.cityId("허창")]
+        c.gold = 50000; c.food = 90000
+        fun idle(): Officer {
+            if (g.idleIn(c.id).none { it.id != g.fac(me).ruler }) g.inCity(c.id).forEach { it.acted = false }
+            return g.idleIn(c.id).first { it.id != g.fac(me).ruler }
+        }
+        for (kind in Dev.entries) assertTrue(kind.label, g.develop(c.id, idle().id, kind).ok)
+        assertTrue(g.train(c.id, idle().id).ok)
+        assertTrue(g.search(c.id, idle().id).ok)
+        val mover = idle()
+        assertTrue(g.move(c.id, World.cityId("진류"), listOf(mover.id), 3000, 500, 500).ok)
+        assertEquals(World.cityId("진류"), mover.city)
+        assertFalse("이웃하지 않은 도시", g.move(c.id, World.cityId("업"), listOf(idle().id), 0, 0, 0).ok)
+        val yuan = g.factions.first { it.name == "유표" }.id
+        assertTrue(g.proposeAlliance(c.id, idle().id, yuan).ok)
+        assertTrue(g.tribute(c.id, idle().id, yuan).ok)
+        val liu = g.factions.first { it.name == "유비" }.id
+        assertTrue(g.proposeTruce(c.id, idle().id, liu).ok)
+        val target = World.cityId("여남")
+        assertTrue(g.scout(c.id, idle().id, target).ok)
+        assertTrue(g.visible(g.cities[target]))
+        assertTrue(g.rumor(c.id, idle().id, target).ok)
+        val foe = g.inCity(target).first { it.id != g.fac(liu).ruler }
+        assertTrue(g.discord(c.id, idle().id, foe.id).ok)
+        assertTrue(g.recruit(c.id, idle().id, foe.id).ok)
+        assertFalse("군주는 등용할 수 없다", g.recruit(c.id, idle().id, g.fac(liu).ruler).ok)
+        val someone = g.inCity(c.id).first { it.id != g.fac(me).ruler }
+        someone.loyalty = 50
+        assertTrue(g.reward(c.id, someone.id).ok)
+        assertTrue(someone.loyalty > 50)
+        g.toggleDelegate(c.id)
+        assertTrue(c.delegate)
+        // 재야 장수 등용
+        val free = g.officers.first { it.status == Status.FREE }
+        free.city = c.id; free.found = true
+        var joined = false
+        for (o in g.idleIn(c.id)) { g.recruit(c.id, o.id, free.id); if (free.status == Status.ACTIVE) { joined = true; break } }
+        assertTrue(joined || g.idleIn(c.id).isEmpty())
+        // 포로 처리
+        val captive = g.inCity(World.cityId("업")).first { it.id != g.fac(it.faction).ruler }
+        captive.status = Status.CAPTIVE; captive.captor = me; captive.city = c.id
+        g.settleCaptives()
+        assertTrue(captive.id in g.pendingCaptives)
+        assertTrue(g.handleCaptive(captive.id, 1).ok)
+        assertEquals(Status.ACTIVE, captive.status)
+        assertTrue(g.pendingCaptives.isEmpty())
+    }
+
+    @Test fun josa() {
+        assertEquals("조조가", "조조".j("이", "가"))
+        assertEquals("원술을", "원술".j("을", "를"))
+        assertEquals("허창과", "허창".j("과", "와"))
+    }
+
+    /** 컴퓨터끼리 60년을 돌려 본다. 오류 없이 끝나고, 판이 굳지 않고 세력이 줄어야 한다. */
+    @Test fun sixtyYearSimulation() {
+        for (s in World.scenarios) for (seed in listOf(3L, 11L)) {
+            val g = Setup.newGame(s.id, s.factions[0].ruler, 1, seed)
+            g.skipBattles = true
+            val start = g.factions.count { it.alive }
+            val trail = StringBuilder()
+            for (m in 1..720) {
+                if (g.over != 0) break
+                g.runFaction(g.player)
+                g.endTurn()
+                assertEquals(-1, g.aiCursor)
+                for (o in g.officers) if (o.status == Status.ACTIVE) {
+                    assertEquals("${g.dateText} ${o.name} 위치", o.faction, g.cities[o.city].owner)
+                }
+                for (c in g.cities) {
+                    assertTrue("${c.name} 병력 ${c.troops}", c.troops >= 0)
+                    assertTrue("${c.name} 금 ${c.gold}", c.gold >= 0)
+                    assertTrue("${c.name} 군량 ${c.food}", c.food >= 0)
+                }
+                if (m % 120 == 0) trail.append(" ${g.year}년:${g.factions.count { it.alive }}")
+            }
+            val top = g.factions.filter { it.alive }.sortedByDescending { g.citiesOf(it.id).size }.take(3)
+                .joinToString { "${it.name} ${g.citiesOf(it.id).size}성 ${troopText(g.troopsOf(it.id))}" }
+            println("[sim] ${s.name} seed=$seed 세력 $start →$trail | over=${g.over} | $top | 빈 도시 ${g.cities.count { it.owner < 0 }}")
+            assertTrue("${s.name}: 세력이 줄지 않음", g.factions.count { it.alive } < start || start <= 2)
+        }
+    }
+}

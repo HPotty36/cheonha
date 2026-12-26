@@ -1,0 +1,138 @@
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-en-dark.png">
+  <img alt="Cheonha — a turn-based Three Kingdoms strategy game" src=".github/assets/banner-en-light.png" width="100%">
+</picture>
+
+<br>
+
+**A turn-based Three Kingdoms strategy game for Android: pick a warlord, build your cities, gather officers, and unite China through diplomacy and war**<br>
+No portraits, no ornament. Text and color only, built for one-handed play in portrait.
+
+[![Android](https://img.shields.io/badge/Android-8.0%2B-3E8E41?style=flat-square&logo=android&logoColor=white)](#install)
+[![Version](https://img.shields.io/badge/version-0.1.0-1B1B1B?style=flat-square)](../../releases)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](build.gradle.kts)
+[![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-UI-2F5DA8?style=flat-square&logo=jetpackcompose&logoColor=white)](app/build.gradle.kts)
+[![Offline](https://img.shields.io/badge/network-none-75726B?style=flat-square)](app/src/main/AndroidManifest.xml)
+[![Tests](https://img.shields.io/badge/core%20tests-13-C8372D?style=flat-square)](core/src/test/kotlin/dev/cheonha/core/CoreTest.kt)
+
+[**Download**](../../releases) · [Features](#features) · [Rules](#rules) · [Layout](#layout) · [Build](#build) · [한국어](README.md)
+
+</div>
+
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/gallery-en-dark.png">
+  <img alt="Map and city, orders, battle, and officer screens" src=".github/assets/gallery-en-light.png" width="100%">
+</picture>
+
+> The game itself is in Korean only. This page describes it in English.
+
+## Install
+
+Download `cheonha-0.1.0.apk` from [Releases](../../releases). Android 8.0 or later.
+
+- The app requests no network permission. Everything runs on the device.
+- Saves live inside the app and are removed when you uninstall it.
+- Portrait only. Light and dark themes follow the system setting.
+
+## Features
+
+### Three scenarios
+
+| Scenario | Start | Factions | Situation |
+|---|---|---|---|
+| **Coalition against Dong Zhuo** | January 190 | 20 | Dong Zhuo holds Luoyang and warlords rise everywhere. Much of the map is unclaimed. |
+| **Guandu** | January 200 | 9 | Yuan Shao has the north and marches south. Cao Cao holds the central plain. |
+| **Red Cliffs** | October 208 | 11 | Cao Cao has taken Jing Province and turns to the Yangtze. Liu Bei and Sun Quan remain. |
+
+Each ruler shows one to five stars for difficulty. The difficulty setting changes how much the computer factions earn and how readily they attack.
+
+### Map and cities
+42 cities drawn as dots, roads as lines, factions as colors, and Yangtze waterways as dashed lines. Tap a city to see its troops, training, morale, walls, population, public order, gold, and food. Other factions' cities show troop counts only roughly until you scout them, which reveals exact numbers for six months.
+
+### Orders
+Each officer does one thing per month. Pick a category, an order, then an officer. The officer list is sorted by the relevant stat and shows the expected effect.
+
+| Category | Orders |
+|---|---|
+| Domestic | Farming, commerce, order, walls, relief |
+| Military | Draft, train, move and transport, attack |
+| Personnel | Search, recruit, reward, appoint governor |
+| Diplomacy | Alliance, truce, tribute |
+| Schemes | Rumor, sow discord, scout |
+
+Turn on **delegate** for a city and its idle officers handle domestic work at the end of the turn, so a larger realm does not mean more taps.
+
+### Battle
+You choose one command per round, for up to 12 rounds. If the walls still stand after that, the attack fails.
+
+- **Charge, shoot, and guard** work like rock-paper-scissors: charge beats shoot, shoot beats guard, guard beats charge.
+- **Scheme** is a contest of intellect. On success one of fire, confusion, or ambush happens.
+- **Duel** sends an officer of your choice. A win breaks enemy morale and may capture the loser.
+- **Siege** wears down the walls, which otherwise reduce the damage defenders take.
+- The enemy commander's style is shown so you can guess the next move.
+
+Captured officers can be recruited, released, or executed. Battles can be auto-resolved from settings.
+
+### 196 officers
+Each has five stats (leadership, war, intellect, politics, charm) and one skill. Stats were assigned for this game from the historical record and the novel. Officers appear when they come of age and die when their time comes. When a ruler dies an heir takes over. After the historical cast is gone, factions that run short of officers receive a few unnamed newcomers each year so the game can continue.
+
+### Also
+- **Autosave** at the end of every turn and when you leave the app, plus three manual slots.
+- **Sound and music**, one track for the map and one for battle. Both can be turned off.
+- **Monthly report** with attacks, defections, and disasters at the top.
+
+## Rules
+
+| Item | Rule |
+|---|---|
+| Time | One turn is one month. Gold arrives monthly, food once a year in September. |
+| Resources | Gold and food are held per city and can be moved to neighboring cities. |
+| Troops | Troops eat food every month and desert when it runs out. |
+| Morale and order | Low values cut income and cause bandits and riots. |
+| Loyalty | Disloyal officers defect or leave. Rewards raise loyalty. |
+| Disasters | Flood, locusts, plague, good and bad harvests |
+| Opening | Computer factions do not attack anyone for the first 6 months, and do not attack the player for 12 (18 on easy, 6 on hard). |
+| Ending | Hold every city to win. Lose every city and the game is over. |
+
+Reloading a save gives the same result for the same choices, because the random state is stored in the save file.
+
+## Layout
+
+```
+core/   Game rules in plain Kotlin, no Android dependency
+  World.kt         42 cities, roads, 3 scenarios
+  OfficerData.kt   196 officers
+  Commands.kt      Domestic, military, personnel, diplomacy, and scheme orders
+  Battle.kt        Battles, captives, faction collapse and succession
+  Ai.kt            Computer factions and delegated cities
+  Turn.kt          End of turn, monthly settlement, events
+app/    Screens in Jetpack Compose
+tools/  Audio synthesis and README image generation
+```
+
+Because the rules are separate from the screens, they are tested on a PC without a phone. The tests cover every order, battles, and a save and load round trip, and run each scenario for 60 years with only computer factions to check that nothing breaks.
+
+## Build
+
+You need the JDK and Android SDK that ship with Android Studio.
+
+```bash
+./gradlew :core:test            # rule tests
+./gradlew :app:assembleDebug    # debug APK
+```
+
+Release signing reads `keystore.properties`; without it the debug key is used.
+
+## Sound and music
+
+The two music tracks and seven sound effects are not recordings. `tools/synth_audio.py` synthesizes plucked strings (Karplus–Strong), drums, and a gong, and the pentatonic melodies are written out by hand in the script. Edit the script to regenerate them.
+
+## Sources and license
+
+- People, places, and events come from the *Records of the Three Kingdoms* and the novel *Romance of the Three Kingdoms*. All stats and in-game text were written for this project.
+- The typeface is [Pretendard](https://github.com/orioncactus/pretendard) (SIL Open Font License).
+- This is a private personal project.
