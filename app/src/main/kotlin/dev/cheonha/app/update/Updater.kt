@@ -9,6 +9,8 @@ import android.content.pm.PackageInstaller
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -30,6 +32,9 @@ sealed interface UpdateState {
     data class Available(val version: String, val url: String, val size: Long, val sha256: String) : UpdateState
     data class Downloading(val version: String, val percent: Int) : UpdateState
     data class Installing(val version: String) : UpdateState
+
+    /** 이 앱이 APK 를 설치해도 된다는 허락을 아직 받지 못했다. */
+    data class NeedPermission(val version: String) : UpdateState
     data class Failed(val message: String) : UpdateState
 }
 
@@ -114,9 +119,21 @@ class Updater(private val ctx: Context) {
         }
     }
 
+    /** 안드로이드 8부터는 앱마다 '출처를 알 수 없는 앱 설치'를 따로 허용해야 한다. */
+    private fun allowed(): Boolean = Build.VERSION.SDK_INT < 26 || ctx.packageManager.canRequestPackageInstalls()
+
+    fun openPermission() {
+        val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { ctx.startActivity(intent) }
+    }
+
+    /** 실패한 뒤 다시 한다. 받을 버전을 알고 있으면 바로 받고, 아니면 확인부터 한다. */
+    fun retry() { if (found != null) install() else check(manual = true) }
+
     fun install() {
         val target = (state as? UpdateState.Available) ?: found ?: return
-        if (state is UpdateState.Downloading || state is UpdateState.Installing) return
+        if (state is UpdateState.Downloading) return
+        if (!allowed()) { state = UpdateState.NeedPermission(target.version); return }
         state = UpdateState.Downloading(target.version, 0)
         io.execute {
             val file = File(ctx.cacheDir, "update.apk")

@@ -71,7 +71,8 @@ fun UpdateLine(updater: Updater, modifier: Modifier = Modifier, always: Boolean 
             when (s) {
                 is UpdateState.Available -> { Tx("새 버전 ${s.version}", T.bodyB); Tx("지금 ${updater.current} · %.1fMB".format(s.size / 1048576f), T.label, p.sub) }
                 is UpdateState.Downloading -> { Tx("${s.version} 내려받는 중 ${s.percent}%", T.bodyB); Spacer(Modifier.height(6.dp)); Meter(s.percent / 100f, p.ink, Modifier.width(160.dp)) }
-                is UpdateState.Installing -> { Tx("${s.version} 설치 준비 중", T.bodyB); Tx("설치 확인 창이 뜨면 눌러 주십시오.", T.label, p.sub) }
+                is UpdateState.Installing -> { Tx("${s.version} 설치 준비 중", T.bodyB); Tx("설치 확인 창에서 업데이트를 누르십시오. 창이 뜨지 않으면 다시 받습니다.", T.label, p.sub) }
+                is UpdateState.NeedPermission -> { Tx("${s.version} 설치 허용 필요", T.bodyB); Tx("설정에서 이 앱의 '앱 설치 허용'을 켠 뒤 돌아와 업데이트를 누르십시오. 처음 한 번만 하면 됩니다.", T.label, p.sub) }
                 is UpdateState.Failed -> { Tx("업데이트", T.bodyB); Tx(s.message, T.label, p.bad) }
                 UpdateState.Checking -> { Tx("업데이트", T.bodyB); Tx("새 버전을 확인하는 중입니다.", T.label, p.sub) }
                 UpdateState.Latest -> { Tx("업데이트", T.bodyB); Tx("${updater.current} · 최신 버전입니다.", T.label, p.sub) }
@@ -81,7 +82,13 @@ fun UpdateLine(updater: Updater, modifier: Modifier = Modifier, always: Boolean 
         Spacer(Modifier.width(10.dp))
         when (s) {
             is UpdateState.Available -> Btn("업데이트", primary = true) { updater.install() }
-            is UpdateState.Downloading, is UpdateState.Installing, UpdateState.Checking -> {}
+            is UpdateState.NeedPermission -> Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+                Btn("설정 열기", primary = true) { updater.openPermission() }
+                Btn("업데이트") { updater.install() }
+            }
+            is UpdateState.Installing -> Btn("다시") { updater.install() }
+            is UpdateState.Downloading, UpdateState.Checking -> {}
+            is UpdateState.Failed -> Btn("다시") { updater.retry() }
             else -> if (always) Btn("확인") { updater.check(manual = true) }
         }
     }
