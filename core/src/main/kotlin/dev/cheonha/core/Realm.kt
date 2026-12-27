@@ -9,13 +9,14 @@ internal const val BOND_DATA = """
 유비 관우 장비
 관우 관평 관흥
 장비 장포
-조조 하후돈 하후연 조인 조홍 조비 조창 조진 조휴 하후상 하후패
+조조 하후돈 하후연 조인 조홍 조비 조창 조진 조휴 하후상 하후패 조예
 손견 손책 손권
 원소 원담 원상 고간
 마등 마초 마대
 유표 유기
 유언 유장
-공손도 공손강
+공손도 공손강 공손연
+유비 유선 유봉
 장로 장위
 사마의 사마사 사마소
 제갈량 제갈첨
@@ -112,9 +113,9 @@ fun Game.promote(cityId: Int, targetId: Int): Outcome {
     val next = t.rank + 1
     if (next >= RANKS.size) return Outcome(false, "더 높은 관직이 없습니다.")
     if (t.merit < RANK_MERIT[next]) return Outcome(false, "${RANKS[next]}에 오르려면 공적 ${RANK_MERIT[next]} 이상이어야 합니다. 지금 ${t.merit}")
-    if (t.rank == 0 && rankedCount(c.owner) >= rankSlots(c.owner)) return Outcome(false, "관직 자리가 모자랍니다. 도시를 늘려 작위가 오르면 자리도 늘어납니다.")
+    if (t.rank == 0 && rankedCount(c.owner) >= rankSlots(c.owner)) return Outcome(false, "관직 자리가 부족합니다. 도시를 늘려 작위가 오르면 자리도 늘어납니다.")
     if (next == 4 && officersOf(c.owner).any { it.rank == 4 }) return Outcome(false, "대장군은 한 명만 둘 수 있습니다.")
-    if (c.gold < rankCost(next)) return Outcome(false, "금이 모자랍니다. ${rankCost(next)} 필요합니다.")
+    if (c.gold < rankCost(next)) return Outcome(false, "금이 부족합니다. ${rankCost(next)} 필요합니다.")
     c.gold -= rankCost(next)
     t.rank = next
     t.loyalty = (t.loyalty + 6).clamp(0, 100)
@@ -182,5 +183,83 @@ fun Game.updateTitles() {
             }
         }
         f.title = now
+    }
+}
+
+// ---- 돌아온 옛 군주
+
+const val SAVE_REV = 2
+
+/** 사로잡혔던 군주가 자기 세력으로 돌아왔다. 내 세력이면 누가 맡을지 묻고, 다른 세력이면 바로 자리를 되찾는다. */
+internal fun Game.lordReturns(o: Officer) {
+    val f = o.faction
+    if (f < 0 || !fac(f).alive || fac(f).ruler == o.id) return
+    record("${fac(f).name}의 옛 군주 ${o.name.j("이", "가")} 돌아오다")
+    if (f == player) {
+        if (o.id !in pendingLords) pendingLords.add(o.id)
+        log("옛 군주 ${o.name.j("이", "가")} 돌아왔습니다.", 2, o.city)
+    } else {
+        settleLord(o.id, restore = true)
+    }
+}
+
+/**
+ * 돌아온 옛 군주와 지금 군주 가운데 누가 세력을 맡을지 정한다.
+ * 자리를 내주는 쪽은 대장군(이미 있으면 장군)이 된다. 옛 군주와 가까운 장수들은 복위하면 충성도가 오르고, 밀려나면 조금 떨어진다.
+ */
+fun Game.settleLord(id: Int, restore: Boolean): Outcome {
+    pendingLords.remove(id)
+    val o = off(id)
+    if (o.status != Status.ACTIVE || o.faction < 0 || !fac(o.faction).alive) return Outcome(false, "지금은 정할 수 없습니다.")
+    val fa = fac(o.faction)
+    val cur = off(fa.ruler)
+    if (cur.id == o.id) return Outcome(false, "이미 군주입니다.")
+    // 대장군은 한 명만 둔다. 이미 있으면 물러나는 쪽은 장군이 된다.
+    val taken = officersOf(fa.id).any { it.rank == RANKS.size - 1 && it.id != o.id && it.id != cur.id }
+    val top = if (taken) RANKS.size - 2 else RANKS.size - 1
+    val kin = officersOf(fa.id).filter { it.id != o.id && it.id != cur.id && Lore.bonded(it.name, o.name) }
+    o.wasRuler = false
+    if (restore) {
+        fa.ruler = o.id
+        fa.name = o.name
+        o.loyalty = 100
+        o.rank = 0
+        o.formerLord = false
+        cur.rank = top
+        cur.loyalty = if (Lore.bonded(cur.name, o.name)) 100 else 88
+        for (k in kin) k.loyalty = (k.loyalty + 10).clamp(0, 100)
+        for (c in citiesOf(fa.id)) pickGovernor(c)
+        record("${o.name.j("이", "가")} 다시 군주가 되다")
+        val msg = "${o.name.j("이", "가")} 다시 군주가 되었습니다. ${cur.name.j("은", "는")} ${RANKS[top]}으로 물러났습니다."
+        if (fa.id == player) log(msg, 2, o.city) else log("${cur.name}의 세력에 옛 군주 ${o.name.j("이", "가")} 돌아와 자리를 되찾았습니다.", 1, o.city)
+        return Outcome(true, msg)
+    }
+    o.formerLord = true
+    o.rank = top
+    o.loyalty = 90
+    for (k in kin) if (!Lore.bonded(k.name, cur.name)) k.loyalty = (k.loyalty - 5).clamp(0, 100)
+    record("${cur.name.j("이", "가")} 군주 자리를 지키다")
+    val msg = "${cur.name.j("이", "가")} 계속 군주를 맡습니다. ${o.name.j("은", "는")} ${RANKS[top]}이 되었습니다."
+    if (fa.id == player) log(msg, 2, o.city)
+    return Outcome(true, msg)
+}
+
+/**
+ * 예전 판으로 저장한 파일을 지금 규칙에 맞춘다.
+ * 0.2.1 까지는 구해 낸 옛 군주가 말없이 장수가 됐다. 연표의 승계 기록으로 그런 사람을 찾아 한 번 물어본다.
+ */
+fun Game.migrate() {
+    if (rev >= SAVE_REV) return
+    rev = SAVE_REV
+    if (over != 0) return
+    val me = fac(player)
+    val ruler = off(me.ruler)
+    val pattern = Regex("^(.+)의 뒤를 (.+?)[이가] 잇다$")
+    for (e in chronicle.asReversed()) {
+        val m = pattern.find(e.text) ?: continue
+        if (m.groupValues[2] != ruler.name) continue
+        val old = officers.firstOrNull { it.name == m.groupValues[1] } ?: break
+        if (old.status == Status.ACTIVE && old.faction == player && old.id != ruler.id && !old.formerLord) pendingLords.add(old.id)
+        break
     }
 }

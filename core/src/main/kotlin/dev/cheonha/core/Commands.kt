@@ -52,7 +52,7 @@ fun Game.develop(cityId: Int, offId: Int, kind: Dev): Outcome {
         Dev.WALL -> c.wall >= 100
         Dev.RELIEF -> c.morale >= 100
     }
-    if (full) return fail("이미 가장 높습니다. 더 올릴 수 없습니다.")
+    if (full) return fail("이미 가장 높습니다.")
     val gain = devGain(o, kind) + rnd(4)
     val before: Int
     val after: Int
@@ -97,7 +97,7 @@ fun Game.train(cityId: Int, offId: Int): Outcome {
     c.spirit = (c.spirit + 4).clamp(0, 100)
     o.acted = true
     gain(o, STAT_LDR, 4)
-    return done("${o.name}: ${c.name} 훈련도 $before → ${c.training}")
+    return done("${o.name}: ${c.name} 훈련 $before → ${c.training}")
 }
 
 /** 장수·병력·금·군량을 이웃한 아군 도시로 옮긴다. 옮기는 장수는 이번 달 행동을 쓴다. */
@@ -171,7 +171,7 @@ fun Game.recruit(cityId: Int, offId: Int, targetId: Int): Outcome {
     val isEnemy = t.status == Status.ACTIVE && t.faction != c.owner && World.adjacent(cityId, t.city) && fac(t.faction).ruler != t.id
     if (!isFree && !isEnemy) return fail("등용할 수 없는 장수입니다.")
     if (isEnemy && !canAttack(c.owner, t.faction)) return fail("동맹이나 정전 중인 세력의 장수는 건드릴 수 없습니다.")
-    if (isEnemy && c.gold < POACH_GOLD) return fail("다른 세력의 장수를 부르려면 예물로 금 $POACH_GOLD 이 필요합니다.")
+    if (isEnemy && c.gold < POACH_GOLD) return fail("다른 세력의 장수를 부르려면 예물로 금 ${POACH_GOLD}이 필요합니다.")
     if (isEnemy) c.gold -= POACH_GOLD
     o.acted = true
     gain(o, STAT_CHA, 4)

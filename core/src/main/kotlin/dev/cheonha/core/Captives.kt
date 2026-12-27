@@ -54,6 +54,7 @@ internal fun Game.joinCaptor(o: Officer) {
 }
 
 internal fun Game.releaseCaptive(o: Officer) {
+    val lord = o.wasRuler
     val home = if (o.faction >= 0 && fac(o.faction).alive) citiesOf(o.faction).minByOrNull {
         val c = cities[o.city]; (it.x - c.x) * (it.x - c.x) + (it.y - c.y) * (it.y - c.y)
     } else null
@@ -70,6 +71,7 @@ internal fun Game.releaseCaptive(o: Officer) {
     o.wasRuler = false
     o.jailedTurn = -1
     if (o.status == Status.ACTIVE) pickGovernor(cities[o.city])
+    if (lord && o.status == Status.ACTIVE) lordReturns(o)
 }
 
 /** 새로 잡힌 포로를 정리한다. 플레이어가 잡았으면 결정을 기다리고, 컴퓨터는 한 번 권해 보고 안 되면 가둔다. */
@@ -85,7 +87,7 @@ fun Game.settleCaptives() {
             joinCaptor(o)
             if (wasPlayers) log("${o.name.j("이", "가")} 사로잡힌 뒤 ${captorName}에게 넘어갔습니다.", 2)
         } else if (wasPlayers) {
-            log("${o.name.j("이", "가")} ${captorName}에게 사로잡혔습니다. 외교에서 몸값을 내거나 포로를 맞바꿔 되찾을 수 있습니다.", 2, o.city)
+            log("${o.name.j("이", "가")} ${captorName}에게 사로잡혔습니다. 장수 화면의 포로 탭에서 몸값을 내거나 포로를 맞바꿔 되찾습니다.", 2, o.city)
         }
     }
 }
@@ -193,7 +195,7 @@ fun Game.buyBack(cityId: Int, captiveId: Int): Outcome {
     val t = officers[captiveId]
     if (c.owner != player || t.status != Status.CAPTIVE || t.faction != player) return Outcome(false, "되찾을 수 있는 장수가 아닙니다.")
     val price = ransomPrice(t) * 12 / 10
-    if (c.gold < price) return Outcome(false, "금이 모자랍니다. %,d 필요합니다.".format(price))
+    if (c.gold < price) return Outcome(false, "금이 부족합니다. %,d 필요합니다.".format(price))
     if (t.askedTurn == turn) return Outcome(false, "이번 달에는 이미 거절당했습니다.")
     if (t.captor >= 0 && fac(t.captor).alive && !chance(85)) { t.askedTurn = turn; return Outcome(true, "${fac(t.captor).name.j("이", "가")} 몸값을 거절했습니다.") }
     c.gold -= price
@@ -208,8 +210,9 @@ fun Game.captivesOnCapture(city: City) {
         if (o.status != Status.CAPTIVE || o.city != city.id || o.jailedTurn < 0) continue
         if (city.owner >= 0 && o.faction == city.owner) {
             pendingCaptives.remove(o.id)
+            val lord = o.wasRuler
             releaseCaptive(o)
-            if (city.owner == player) log("갇혀 있던 ${o.name.j("을", "를")} 구해 냈습니다.", 1, city.id)
+            if (city.owner == player && !lord) log("갇혀 있던 ${o.name.j("을", "를")} 구해 냈습니다.", 1, city.id)
         } else if (city.owner >= 0) {
             pendingCaptives.remove(o.id)
             o.captor = city.owner

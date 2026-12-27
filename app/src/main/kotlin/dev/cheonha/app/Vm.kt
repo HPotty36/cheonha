@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import dev.cheonha.core.BCmd
 import dev.cheonha.core.Game
+import dev.cheonha.core.migrate
 import dev.cheonha.core.Outcome
 import dev.cheonha.core.Save
 import dev.cheonha.core.Setup
@@ -216,6 +217,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
         val loaded = runCatching { Save.decode(file(slot).readText()) }.getOrNull() ?: return false
         // 전투 도중에 저장된 판은 그 전투가 끝날 때까지 저장 당시 방식대로 둔다.
         if (loaded.battle == null) loaded.skipBattles = skipBattles
+        loaded.migrate()
         game = loaded
         selected = loaded.citiesOf(loaded.player).firstOrNull()?.id ?: 0
         showReport = false

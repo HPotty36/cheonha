@@ -61,7 +61,7 @@ fun TitleScreen(vm: Vm, tick: Int) {
     // 바탕에 적벽 무렵의 판도를 옅게 깐다.
     val colors = remember {
         val map = HashMap<Int, Int>()
-        for (f in World.scenarios.last().factions) for ((name, _) in f.cities) map[World.cityId(name)] = f.color
+        for (f in World.scenarios.first { it.name == "적벽" }.factions) for ((name, _) in f.cities) map[World.cityId(name)] = f.color
         map
     }
     Column(Modifier.fillMaxSize()) {
@@ -77,7 +77,7 @@ fun TitleScreen(vm: Vm, tick: Int) {
             Tx("천하일통", T.display.copy(fontSize = 40.sp, lineHeight = 48.sp))
             Tx("삼국지 턴제 전략", T.body, P.sub)
             Spacer(Modifier.height(6.dp))
-            Tx("도시 ${World.cityDefs.size} · 시나리오 ${World.scenarios.size} · 군주를 골라 천하를 하나로", T.label, P.sub)
+            Tx("도시 ${World.cityDefs.size} · 시나리오 ${World.scenarios.size}", T.label, P.sub)
             Spacer(Modifier.height(28.dp))
             UpdateLine(
                 vm.updater,
@@ -111,8 +111,8 @@ fun NewGameScreen(vm: Vm) {
             if (scn >= 0) { scn = -1; ruler = "" } else vm.screen = Screen.TITLE
         })
         if (scn < 0) {
-            Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                for (s in World.scenarios) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                for (s in World.scenarios.sortedBy { it.year }) {
                     Column(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(P.surface)
                             .border(1.dp, P.line, RoundedCornerShape(16.dp))

@@ -7,7 +7,7 @@ enum class BCmd(val label: String, val hint: String) {
     CHARGE("돌격", "사격에 강함 · 수비에 약함"),
     SHOOT("사격", "수비에 강함 · 돌격에 약함"),
     GUARD("수비", "돌격에 강함 · 사기 회복"),
-    PLOY("계략", "지력으로 겨루는 한 수"),
+    PLOY("계략", "지력 대결 · 통하면 큰 피해나 혼란"),
     DUEL("일기토", "장수 대결 · 전투당 한 번"),
     SIEGE("공성", "성벽을 깎음"),
     RETREAT("퇴각", "남은 병력으로 물러남"),
@@ -435,7 +435,7 @@ fun Game.finishBattle(b: Battle) {
     val oldOwner = to.owner
     val involvesPlayer = b.atkFaction == player || b.defFaction == player
     val atkName = fac(b.atkFaction).name
-    val defName = if (oldOwner >= 0) fac(oldOwner).name else "주인 없는 땅"
+    val defName = if (oldOwner >= 0) fac(oldOwner).name else "빈 땅"
     val atkWon = b.result == 1
     if (b.startDef > 0) {
         for (id in b.atkOfficers) { val o = off(id); gain(o, STAT_LDR, 3, if (atkWon) 12 else 4); gain(o, STAT_WAR, 3, 0) }

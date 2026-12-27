@@ -349,7 +349,7 @@ private fun ModeSheet(vm: Vm, tick: Int, cityId: Int, visible: Boolean, onClose:
             Btn("적과 닿지 않은 도시 ${rear.size}곳에도 적용", Modifier.fillMaxWidth(), enabled = rear.isNotEmpty()) {
                 val m = modeOf(c)
                 for (x in rear) setMode(x, m)
-                vm.say("적과 닿지 않은 도시 ${rear.size}곳을 '${MODES[m].first}'로 맞췄습니다.")
+                vm.say("적과 닿지 않은 도시 ${rear.size}곳에 적용했습니다 · ${MODES[m].first}")
                 vm.autosave(); vm.bump(); onClose()
             }
         }

@@ -17,7 +17,8 @@ class CoreTest {
     }
 
     @Test fun scenariosAreConsistent() {
-        assertEquals(3, World.scenarios.size)
+        assertEquals(6, World.scenarios.size)
+        assertEquals("저장 파일이 번호로 기억하므로 앞의 셋은 순서가 바뀌면 안 된다", listOf("반동탁 연합", "관도", "적벽"), World.scenarios.take(3).map { it.name })
         for (s in World.scenarios) for (info in Setup.rulers(s.id)) {
             val g = Setup.newGame(s.id, info.name, 1, 1L)
             for (f in g.factions) {
@@ -399,6 +400,101 @@ class CoreTest {
         assertTrue(g.chronicle.isNotEmpty())
     }
 
+    @Test fun laterScenariosArePlaced() {
+        val names = Setup.officerDefs.map { it.name }.toSet()
+        for (s in World.scenarios.drop(3)) {
+            for (n in Setup.placedNames(s.id)) assertTrue("${s.name}: 없는 장수 $n", n in names)
+            val g = Setup.newGame(s.id, s.factions[0].ruler, 1, 5L)
+            assertEquals(World.cityId(s.emperor), g.emperorCity)
+            for (o in g.officers) if (o.status == Status.ACTIVE) {
+                assertEquals("${s.name} ${o.name}", o.faction, g.cities[o.city].owner)
+                assertTrue("${s.name} ${o.name} 나이", g.year - o.birth >= 16 && g.year <= o.death)
+            }
+            for (c in g.cities) if (c.owner >= 0) assertTrue("${s.name} ${c.name} 빈 성", g.inCity(c.id).isNotEmpty())
+        }
+        val han = Setup.newGame(4, "유비", 1, 5L)
+        assertEquals(Status.DEAD, han.officers.first { it.name == "하후연" }.status)
+        assertTrue(han.officers.first { it.name == "맹달" }.loyalty < 60)
+        val chu = Setup.newGame(5, "유선", 1, 5L)
+        val jiang = chu.officers.first { it.name == "강유" }
+        assertEquals("조예", chu.fac(jiang.faction).name)
+        assertEquals(Terrain.PASS, Lore.terrain[World.cityId("한중")])
+    }
+
+    /** 플레이어 군주를 적에게 잡힌 것으로 만들고 후계자를 세운다. (옛 주군, 후계자) */
+    private fun loseRuler(g: Game, f: Int = g.player): Pair<Officer, Officer> {
+        val old = g.off(g.fac(f).ruler)
+        val enemy = g.factions.first { it.alive && it.id != f }
+        val home = g.cities[old.city]
+        old.status = Status.CAPTIVE; old.captor = enemy.id; old.city = g.citiesOf(enemy.id).first().id
+        old.wasRuler = true; old.jailedTurn = g.turn
+        g.succeed(f); g.pickGovernor(home)
+        return old to g.off(g.fac(f).ruler)
+    }
+
+    @Test fun returningLordAsksPlayer() {
+        val g = game(1, "조조")
+        val (old, heir) = loseRuler(g)
+        assertTrue(heir.id != old.id)
+        g.releaseCaptive(old)
+        assertEquals(listOf(old.id), g.pendingLords.toList())
+        assertEquals(heir.id, g.fac(g.player).ruler)
+        assertEquals(Status.ACTIVE, old.status)
+        assertEquals(g.player, g.cities[old.city].owner)
+        assertTrue(g.chronicle.any { "돌아오다" in it.text })
+
+        assertTrue(g.settleLord(old.id, restore = true).ok)
+        assertEquals(old.id, g.fac(g.player).ruler)
+        assertEquals("조조", g.fac(g.player).name)
+        assertEquals(RANKS.size - 1, heir.rank)
+        assertFalse(old.formerLord)
+        assertTrue(g.pendingLords.isEmpty())
+        assertEquals("군주가 있는 도시는 군주가 맡는다", old.id, g.cities[old.city].governor)
+    }
+
+    @Test fun heirCanKeepTheSeat() {
+        val g = game(1, "조조")
+        val (old, heir) = loseRuler(g)
+        g.releaseCaptive(old)
+        assertTrue(g.settleLord(old.id, restore = false).ok)
+        assertEquals(heir.id, g.fac(g.player).ruler)
+        assertTrue(old.formerLord)
+        assertFalse(old.wasRuler)
+        assertEquals(RANKS.size - 1, old.rank)
+        assertTrue(g.pendingLords.isEmpty())
+        g.endTurn()
+        assertEquals(heir.id, g.fac(g.player).ruler)
+    }
+
+    @Test fun aiLordTakesTheSeatBack() {
+        val g = game(1, "조조")
+        val liu = g.factions.first { it.name == "유비" }.id
+        val (old, heir) = loseRuler(g, liu)
+        assertTrue(heir.id != old.id)
+        g.releaseCaptive(old)
+        assertEquals(old.id, g.fac(liu).ruler)
+        assertEquals("유비", g.fac(liu).name)
+        assertTrue(g.pendingLords.isEmpty())
+    }
+
+    @Test fun oldSaveGetsAskedOnce() {
+        val g = game(1, "조조")
+        val (old, _) = loseRuler(g)
+        // 0.2.1 방식: 말없이 장수로 돌아와 있다.
+        old.status = Status.ACTIVE; old.captor = -1; old.wasRuler = false; old.jailedTurn = -1
+        old.city = g.citiesOf(g.player).first().id
+        g.rev = 0
+        val back = Save.decode(Save.encode(g))
+        back.migrate()
+        assertEquals(listOf(old.id), back.pendingLords.toList())
+        back.pendingLords.clear()
+        back.migrate()
+        assertTrue("두 번 묻지 않는다", back.pendingLords.isEmpty())
+        val fresh = game(1, "조조")
+        fresh.migrate()
+        assertTrue(fresh.pendingLords.isEmpty())
+    }
+
     @Test fun josa() {
         assertEquals("조조가", "조조".j("이", "가"))
         assertEquals("원술을", "원술".j("을", "를"))
@@ -430,7 +526,8 @@ class CoreTest {
             val top = g.factions.filter { it.alive }.sortedByDescending { g.citiesOf(it.id).size }.take(3)
                 .joinToString { "${it.name} ${g.citiesOf(it.id).size}성 ${troopText(g.troopsOf(it.id))}" }
             println("[sim] ${s.name} seed=$seed 세력 $start →$trail | over=${g.over} | $top | 빈 도시 ${g.cities.count { it.owner < 0 }}")
-            assertTrue("${s.name}: 세력이 줄지 않음", g.factions.count { it.alive } < start || start <= 2)
+            // 큰 세력 서넛으로 시작하는 판은 60년 안에 아무도 망하지 않을 수 있다.
+            assertTrue("${s.name}: 세력이 줄지 않음", g.factions.count { it.alive } < start || start <= 4)
         }
     }
 }

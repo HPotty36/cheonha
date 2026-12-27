@@ -47,6 +47,7 @@ import dev.cheonha.core.j
 import dev.cheonha.core.jailed
 import dev.cheonha.core.leadCap
 import dev.cheonha.core.ransomPrice
+import dev.cheonha.core.settleLord
 import dev.cheonha.core.temperText
 import dev.cheonha.core.titleOf
 import dev.cheonha.core.Skill
@@ -94,13 +95,13 @@ fun OfficersScreen(vm: Vm, tick: Int) {
                 val place = when {
                     tab == 2 -> "${g.fac(o.faction).name} · $where"
                     tab == 3 && o.captor == g.player -> "$where 감옥 · " + if (o.faction >= 0 && g.fac(o.faction).alive) g.fac(o.faction).name else "돌아갈 세력 없음"
-                    tab == 3 -> "${if (o.captor >= 0) g.fac(o.captor).name else "?"}에 잡혀 있음 · $where"
+                    tab == 3 -> "${if (o.captor >= 0) g.fac(o.captor).name else "?"}에게 잡혀 있음 · $where"
                     else -> where
                 }
                 val right = when {
                     tab == 0 && sort == 6 -> "공적 ${o.merit}"
                     tab == 0 -> if (o.acted) "행동함" else "충성 ${o.loyalty}"
-                    tab == 3 -> if (o.captor == g.player) "포로" else "우리 장수"
+                    tab == 3 -> if (o.captor == g.player) "포로" else "내 장수"
                     else -> ""
                 }
                 PickRow(o.name + role, "$place · " + statLine(o), right, dot = if (tab == 2) g.fac(o.faction).color else -1) { detail = o.id }
@@ -152,7 +153,8 @@ fun OfficersScreen(vm: Vm, tick: Int) {
             if (bonds.isNotEmpty()) InfoLine("가까운 사이", bonds.take(6).joinToString(", "))
             if (temper.isNotEmpty()) InfoLine("기질", temper + if (Lore.isSteadfast(o.name)) " · 잘 넘어가지 않고 충성도가 천천히 떨어집니다" else " · 쉽게 넘어가고 충성도가 빨리 떨어집니다")
             if (o.status == Status.ACTIVE && g.fac(o.faction).ruler != o.id && g.devoted(o)) InfoLine("충의", "주군과 가까운 사이라 등용과 이간이 거의 통하지 않습니다")
-            if (mine) InfoLine("성장", if (o.grown >= MAX_GROWTH) "더 자라기 어렵습니다" else "일을 맡을수록 그 능력이 오릅니다 · 지금까지 +${o.grown}")
+            if (o.formerLord) InfoLine("옛 군주", "한때 이 세력의 군주였습니다")
+            if (mine) InfoLine("성장", if (o.grown >= MAX_GROWTH) "더 오르지 않습니다" else "일을 맡을수록 그 능력이 오릅니다 · 지금까지 +${o.grown}")
 
             if (mine) {
                 Spacer(Modifier.height(14.dp))
@@ -188,7 +190,7 @@ fun OfficersScreen(vm: Vm, tick: Int) {
                 val payer = g.citiesOf(g.player).maxByOrNull { it.gold }
                 val price = ransomPrice(o) * 12 / 10
                 Spacer(Modifier.height(6.dp))
-                Tx("${if (o.captor >= 0) g.fac(o.captor).name else "?"}에 잡혀 있습니다. 몸값을 내거나, 그 세력의 장수를 잡아 맞바꿀 수 있습니다.", T.small, P.sub)
+                Tx("${if (o.captor >= 0) g.fac(o.captor).name else "?"}에게 잡혀 있습니다. 몸값을 내거나, 그 세력의 장수를 잡아 맞바꿀 수 있습니다.", T.small, P.sub)
                 Spacer(Modifier.height(12.dp))
                 Btn(
                     if (payer != null) "몸값 내고 되찾기 · 금 %,d (${payer.name})".format(price) else "되찾기",
@@ -312,7 +314,7 @@ fun CaptiveSheet(vm: Vm, tick: Int) {
                 T.label, P.sub, Modifier.padding(top = 4.dp, bottom = 10.dp, start = 4.dp),
             )
             Btn("가두기", Modifier.fillMaxWidth(), primary = asked) { vm.captive(cur, 3) }
-            Tx("가둬 두면 다달이 다시 권할 수 있고, 몸값을 받거나 잡혀 간 우리 장수와 맞바꿀 수 있습니다. 도망치는 일도 있습니다.", T.label, P.sub, Modifier.padding(top = 4.dp, bottom = 10.dp, start = 4.dp))
+            Tx("가둬 두면 다달이 다시 권할 수 있고, 몸값을 받거나 잡혀 간 내 장수와 맞바꿀 수 있습니다. 도망치는 일도 있습니다.", T.label, P.sub, Modifier.padding(top = 4.dp, bottom = 10.dp, start = 4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Btn("석방", Modifier.weight(1f)) { vm.captive(cur, 1) }
                 Btn("처단", Modifier.weight(1f)) { vm.captive(cur, 2) }
@@ -327,7 +329,7 @@ fun CaptiveSheet(vm: Vm, tick: Int) {
 fun OfferSheet(vm: Vm, tick: Int) {
     vm.observe()
     val g = vm.g
-    val show = g.offers.isNotEmpty() && g.pendingCaptives.isEmpty() && !vm.showReport
+    val show = g.offers.isNotEmpty() && g.pendingCaptives.isEmpty() && g.pendingLords.isEmpty() && !vm.showReport
     Sheet(show, onClose = {}, title = "사신이 왔습니다", closable = false) {
         vm.observe()
         val offer = vm.g.offers.firstOrNull() ?: return@Sheet
@@ -342,14 +344,47 @@ fun OfferSheet(vm: Vm, tick: Int) {
             Spacer(Modifier.height(12.dp))
             Tx(
                 if (offer.kind == 0) "2년 동안 서로 공격하지 않는 동맹을 청합니다."
-                else "금 %,d을 내놓고 1년 정전을 청합니다.".format(offer.gold),
+                else "1년 정전을 청합니다. 예물 금 %,d".format(offer.gold),
                 T.body,
             )
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Btn("물리침", Modifier.weight(1f)) { vm.act { answerOffer(0, false) } }
-                Btn("받아들임", Modifier.weight(1f), primary = true) { vm.act { answerOffer(0, true) } }
+                Btn("거절", Modifier.weight(1f)) { vm.act { answerOffer(0, false) } }
+                Btn("수락", Modifier.weight(1f), primary = true) { vm.act { answerOffer(0, true) } }
             }
+        }
+    }
+}
+
+/** 사로잡혔던 옛 군주가 돌아왔을 때 누가 군주를 맡을지 고른다. */
+@Composable
+fun LordSheet(vm: Vm, tick: Int) {
+    vm.observe()
+    val g = vm.g
+    val show = g.pendingLords.isNotEmpty() && g.pendingCaptives.isEmpty() && !vm.showReport
+    Sheet(show, onClose = {}, title = "옛 군주가 돌아왔습니다", closable = false) {
+        vm.observe()
+        val game = vm.g
+        val id = game.pendingLords.firstOrNull() ?: return@Sheet
+        val old = game.off(id)
+        val cur = game.off(game.fac(game.player).ruler)
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
+            Tx("${old.name.j("이", "가")} ${ro(game.cities[old.city].name)} 돌아왔습니다. 그동안은 ${cur.name.j("이", "가")} 세력을 이끌었습니다.", T.body)
+            Spacer(Modifier.height(12.dp))
+            for ((who, label) in listOf(old to "옛 군주", cur to "지금 군주")) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Tx(label, T.label, P.sub, Modifier.width(64.dp))
+                    Column(Modifier.weight(1f)) {
+                        Tx(who.name, T.bodyB)
+                        Tx(statLine(who), T.label, P.sub)
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Btn("${old.name.j("을", "를")} 다시 군주로", Modifier.fillMaxWidth(), primary = true) { vm.act { settleLord(id, true) } }
+            Tx("${cur.name.j("은", "는")} 높은 관직을 받고 물러납니다. ${old.name.j("과", "와")} 가까운 장수들의 충성도가 오릅니다.", T.label, P.sub, Modifier.padding(top = 4.dp, bottom = 10.dp, start = 4.dp))
+            Btn("${cur.name.j("이", "가")} 계속 군주로", Modifier.fillMaxWidth()) { vm.act { settleLord(id, false) } }
+            Tx("${old.name.j("은", "는")} 높은 관직을 받습니다. ${old.name.j("과", "와")}만 가까운 장수들은 충성도가 조금 떨어집니다.", T.label, P.sub, Modifier.padding(top = 4.dp, start = 4.dp))
         }
     }
 }

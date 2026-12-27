@@ -6,6 +6,8 @@ fun Game.endTurn() {
     if (over != 0 || battle != null || aiCursor >= 0) return
     report.clear()
     offers.clear()
+    // 화면에서는 정하기 전에 턴을 넘길 수 없다. 그래도 남아 있으면 지금 군주가 그대로 맡는다.
+    for (id in pendingLords.toList()) settleLord(id, restore = false)
     runCorps()
     for (c in citiesOf(player)) if (c.delegate && c.corps == 0) runCity(c, false)
     if (over != 0) return
@@ -183,6 +185,7 @@ fun Game.monthEnd() {
     for (f in factions) checkFaction(f.id)
     settleCaptives()
     captivesMonth()
+    pendingLords.removeAll { off(it).status != Status.ACTIVE || off(it).faction != player || fac(player).ruler == it }
     updateTitles()
     bump("turns")
     checkVictory()

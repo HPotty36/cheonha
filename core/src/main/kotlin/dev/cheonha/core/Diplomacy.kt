@@ -25,7 +25,7 @@ fun Game.demandSurrender(cityId: Int, offId: Int, target: Int): Outcome {
     val me = c.owner
     if (target == me || !fac(target).alive) return Outcome(false, "상대를 다시 고르십시오.")
     val ch = surrenderChance(o, target)
-    if (ch == 0) return Outcome(false, "항복을 권하려면 국경을 맞대고, 도시가 셋 이하이며, 우리 힘이 네 배는 되어야 합니다.")
+    if (ch == 0) return Outcome(false, "항복을 권하려면 국경을 맞대고, 상대 도시가 셋 이하이며, 우리 힘이 네 배는 되어야 합니다.")
     o.acted = true
     gain(o, STAT_POL, 4, 2)
     val name = fac(target).name
@@ -103,7 +103,7 @@ fun Game.answerOffer(index: Int, accept: Boolean): Outcome {
     val f = offer.from
     val name = fac(f).name
     if (!fac(f).alive) return Outcome(false, "${name} 세력은 이미 사라졌습니다.")
-    if (!accept) { addFavor(player, f, -3); return Outcome(true, "${name}의 제안을 물리쳤습니다.") }
+    if (!accept) { addFavor(player, f, -3); return Outcome(true, "${name}의 제안을 거절했습니다.") }
     if (offer.kind == 0) {
         fac(player).ally[f] = turn + 24
         fac(f).ally[player] = turn + 24

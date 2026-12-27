@@ -8,14 +8,14 @@
 <br>
 
 **A turn-based Three Kingdoms strategy game for Android: pick a warlord, build your cities, gather officers, and unite China through diplomacy and war**<br>
-No portraits, no ornament. Text and color only, built for one-handed play in portrait.
+It uses text and color only, with no portraits, and is played one-handed in portrait.
 
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3E8E41?style=flat-square&logo=android&logoColor=white)](#install)
-[![Version](https://img.shields.io/badge/version-0.2.1-1B1B1B?style=flat-square)](../../releases)
+[![Version](https://img.shields.io/badge/version-0.2.2-1B1B1B?style=flat-square)](../../releases)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](build.gradle.kts)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-UI-2F5DA8?style=flat-square&logo=jetpackcompose&logoColor=white)](app/build.gradle.kts)
 [![In-app update](https://img.shields.io/badge/update-in--app-75726B?style=flat-square)](app/src/main/kotlin/dev/cheonha/app/update/Updater.kt)
-[![Tests](https://img.shields.io/badge/core%20tests-25-C8372D?style=flat-square)](core/src/test/kotlin/dev/cheonha/core/CoreTest.kt)
+[![Tests](https://img.shields.io/badge/core%20tests-30-C8372D?style=flat-square)](core/src/test/kotlin/dev/cheonha/core/CoreTest.kt)
 
 [**Download**](../../releases) · [Features](#features) · [Rules](#rules) · [Layout](#layout) · [Build](#build) · [한국어](README.md)
 
@@ -41,18 +41,21 @@ Download the APK from [Releases](../../releases/latest). Android 8.0 or later.
 
 ## Features
 
-### Three scenarios
+### Six scenarios
 
 | Scenario | Start | Factions | Situation |
 |---|---|---|---|
 | **Coalition against Dong Zhuo** | January 190 | 20 | Dong Zhuo holds Luoyang and warlords rise everywhere. Much of the map is unclaimed. |
+| **Rival Warlords** | January 195 | 17 | Lü Bu has seized Yan Province, Liu Bei has inherited Xu Province, and Sun Ce is about to cross into Jiangdong. |
 | **Guandu** | January 200 | 9 | Yuan Shao has the north and marches south. Cao Cao holds the central plain. |
 | **Red Cliffs** | October 208 | 11 | Cao Cao has taken Jing Province and turns to the Yangtze. Liu Bei and Sun Quan remain. |
+| **King of Hanzhong** | July 219 | 4 | Liu Bei holds Hanzhong and Guan Yu threatens the north from Jing Province. All three powers are large. |
+| **Northern Expedition** | March 227 | 4 | Zhuge Liang has gathered an army at Hanzhong. Shu has the least land, and every road into Wei runs through passes and mountains. |
 
 Each ruler shows one to five stars for difficulty. The difficulty setting changes how much the computer factions earn and how readily they attack.
 
 ### Map and cities
-42 cities drawn as dots, roads as lines, factions as colors, and Yangtze waterways as dashed lines. Tap a city to see its troops, training, morale, walls, population, public order, gold, and food. Other factions' cities show troop counts only roughly until you scout them, which reveals exact numbers for six months.
+42 cities drawn as dots, roads as lines, factions as colors, and Yangtze waterways as dashed lines. Tap a city to see its troops, training, morale, walls, population, public support, order, gold, and food. Other factions' cities show troop counts only roughly until you scout them, which reveals exact numbers for six months.
 
 ### Orders
 Each officer does one thing per month. Pick a category, an order, then an officer. The officer list is sorted by the relevant stat and shows the expected effect.
@@ -93,17 +96,20 @@ You can ask a captured officer to join, but a refusal does not set them free. Ja
 - **Exchange** trades a captive you hold for one of yours held by the same faction.
 - Captives held in a city go free when that city falls.
 
-### 196 officers
+### 202 officers
 Each has five stats (leadership, war, intellect, politics, charm) and one skill. Stats grow a little with the work an officer does, and merit accumulates. Stats were assigned for this game from the historical record and the novel. Officers appear when they come of age and die when their time comes. When a ruler dies an heir takes over. After the historical cast is gone, factions that run short of officers receive a few unnamed newcomers each year so the game can continue.
 
 ### Bonds
-Sworn brothers such as Liu Bei, Guan Yu, and Zhang Fei, and members of the same family, are bound to each other. Poaching and discord barely work on an officer bound to their ruler (1 to 5% to recruit), and a bound captive rarely joins until their lord does (10% at most). Discord lowers their loyalty and raises the odds a little, but they steady themselves month by month. Bound officers fight slightly better together. Steadfast officers such as Zhao Yun lose loyalty slowly, and ambitious ones such as Lü Bu lose it fast.
+Sworn brothers such as Liu Bei, Guan Yu, and Zhang Fei, and members of the same family, are bound to each other. Recruiting and discord barely work on an officer bound to their ruler (1 to 5% to recruit), and a bound captive rarely joins until their lord does (10% at most). Discord lowers their loyalty and raises the odds a little, but they steady themselves month by month. Bound officers fight slightly better together. Steadfast officers such as Zhao Yun lose loyalty slowly, and ambitious ones such as Lü Bu lose it fast.
 
 ### Ranks and the emperor
-As a realm grows its ruler rises from prefect to inspector, governor, duke, king, and emperor. Officers with enough merit can be made colonel, commandant, general, or grand general, which raises the troops they lead and their loyalty. The number of posts depends on the ruler's title. Holding the emperor's city (Luoyang in 190, Xuchang later) helps recruitment and diplomacy a little and adds two posts.
+As a realm grows its ruler rises from prefect to inspector, provincial governor, duke, king, and emperor. Officers with enough merit can be made colonel, commandant, general, or grand general, which raises the troops they lead and their loyalty. The number of posts depends on the ruler's title. Holding the emperor's city (Luoyang, Chang'an, or Xuchang, depending on the scenario) helps recruitment and diplomacy a little and adds two posts.
+
+### A returning lord
+When a ruler is captured, an heir takes over. If you later rescue the old ruler, pay their ransom, or get them back in an exchange, you choose who leads. If the old ruler takes the seat back, the heir steps down to grand general. If not, the old ruler stays on as grand general. Whoever steps aside becomes a general instead when a grand general already exists. Computer factions restore a returning ruler at once.
 
 ### Diplomacy
-You can ask an ally to attack a faction of your choice, and demand surrender from a neighbor you outweigh four to one. Computer factions send envoys too: an alliance when a larger power threatens them, or a truce with gold when they are losing. Breaking an alliance costs you trust with everyone.
+You can ask an ally to attack a faction of your choice, and demand surrender from a neighbor you outweigh four to one. Computer factions send envoys too. They ask for an alliance when a larger power threatens them, and offer gold for a truce when they are losing. Breaking an alliance costs you trust with everyone.
 
 ### Chronicle and ending
 Cities won and lost, alliances, titles, and fallen factions are recorded in a chronicle. When the game ends, one screen shows the final map, time taken, battle record, the five most meritorious officers, and the chronicle.
@@ -121,7 +127,7 @@ Cities won and lost, alliances, titles, and fallen factions are recorded in a ch
 | Resources | Gold and food are held per city and can be moved to neighboring cities. |
 | Troops | Troops eat food every month and desert when it runs out. |
 | Order | Low order cuts income and brings bandits. |
-| Morale | Low morale weakens drafts and causes riots. |
+| Public support | Low support weakens drafts and causes riots. |
 | Loyalty | Disloyal officers can be poached by neighbors or leave. Neighbors also sow discord to lower loyalty. Rewards raise it. |
 | Diplomacy | Allies and truce partners cannot attack, poach, or scheme against each other. Factions that like you attack you less. |
 | Disasters | Flood, locusts, plague, good and bad harvests |
@@ -134,8 +140,9 @@ Reloading a save gives the same result for the same choices, because the random 
 
 ```
 core/   Game rules in plain Kotlin, no Android dependency
-  World.kt         42 cities, roads, 3 scenarios
-  OfficerData.kt   196 officers
+  World.kt         42 cities, roads, 6 scenarios
+  ScenarioPlaces.kt  Officer placement for the 195, 219, and 227 scenarios
+  OfficerData.kt   202 officers
   Commands.kt      Domestic, military, personnel, diplomacy, and scheme orders
   Battle.kt        Battles, faction collapse and succession
   Captives.kt      Captives: jail, persuade, ransom, exchange

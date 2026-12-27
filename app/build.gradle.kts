@@ -20,8 +20,8 @@ android {
         applicationId = "dev.cheonha.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 4
-        versionName = (findProperty("verName") as String?) ?: "0.2.1"
+        versionCode = 5
+        versionName = (findProperty("verName") as String?) ?: "0.2.2"
     }
     signingConfigs {
         create("release") {

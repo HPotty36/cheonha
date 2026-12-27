@@ -17,13 +17,33 @@ object Setup {
         )
     }
 
+    /** 나중에 더한 시나리오의 배치: 시나리오 이름 → 장수 이름 → "군주/도시", "-/도시", "x". 끝의 ! 는 낮은 충성도. */
+    private val laterPlaces: Map<String, Map<String, String>> = PLACE_DATA.trim().split("\n\n").associate { block ->
+        val lines = block.trim().lines()
+        val map = HashMap<String, String>()
+        for (line in lines.drop(1)) {
+            val (where, names) = if (line.trim() .startsWith("x:")) "x" to line.substringAfter(":") else line.substringBefore(":").trim() to line.substringAfter(":")
+            for (n in names.trim().split(" ")) {
+                check(map.put(n.removeSuffix("!"), if (n.endsWith("!")) "$where!" else where) == null) { "${lines[0]}: $n 중복" }
+            }
+        }
+        lines[0].trim() to map
+    }
+
+    /** 이 시나리오에서 장수가 시작하는 자리. "." 은 따로 정해 두지 않았다는 뜻이다. */
+    fun placeOf(d: OfficerDef, scn: Int): String =
+        if (scn < d.place.size) d.place[scn] else laterPlaces[World.scenarios[scn].name]?.get(d.name) ?: "."
+
+    /** 배치 자료에 적힌 이름 (자료 검사용) */
+    fun placedNames(scn: Int): Set<String> = laterPlaces[World.scenarios[scn].name]?.keys ?: emptySet()
+
     /** 군주 선택 화면에 보여 줄 요약. 별이 많을수록 어렵다. */
     fun rulers(scn: Int): List<RulerInfo> {
         val s = World.scenarios[scn]
         val maxTroops = s.factions.maxOf { f -> f.cities.sumOf { it.second } }
         return s.factions.map { f ->
             val troops = f.cities.sumOf { it.second }
-            val officers = officerDefs.count { it.place[scn].startsWith(f.ruler + "/") }
+            val officers = officerDefs.count { placeOf(it, scn).startsWith(f.ruler + "/") }
             val ratio = troops.toDouble() / maxTroops
             val stars = when {
                 ratio >= 0.6 -> 1
@@ -64,8 +84,11 @@ object Setup {
         }
         val officers = officerDefs.mapIndexed { i, d ->
             val o = Officer(i, d.name, d.birth, d.death, d.ldr, d.war, d.int, d.pol, d.cha, d.skill, World.cityId(d.home))
-            val place = d.place[scn]
-            if (place == ".") {
+            val raw = placeOf(d, scn)
+            val place = raw.removeSuffix("!")
+            if (place == "x") {
+                o.status = Status.DEAD
+            } else if (place == ".") {
                 when {
                     s.year > d.death -> o.status = Status.DEAD
                     s.year - d.birth < 16 -> o.status = Status.UNBORN
@@ -81,7 +104,7 @@ object Setup {
                     o.status = Status.ACTIVE
                     o.faction = f
                     o.city = if (cities[cityId].owner == f) cityId else World.cityId(s.factions[f].cities[0].first)
-                    o.loyalty = if (d.name == who) 100 else 70 + (i * 37 % 25)
+                    o.loyalty = if (d.name == who) 100 else if (raw.endsWith("!")) 52 + (i * 37 % 8) else 70 + (i * 37 % 25)
                     o.found = true
                     if (d.name == who) factions[f].ruler = i
                 }
@@ -91,7 +114,7 @@ object Setup {
         val game = Game(
             scn, s.year, s.month, facByRuler[rulerName] ?: error("없는 군주: $rulerName"), difficulty,
             cities, officers.toMutableList(), factions, if (seed == 0L) 88172645463325252L else seed,
-            emperorCity = World.cityId(if (s.year < 196) "낙양" else "허창"), startYear = s.year,
+            emperorCity = World.cityId(s.emperor), startYear = s.year, rev = SAVE_REV,
         )
         // 장수가 없는 도시에는 장수가 가장 많은 도시에서 한 명을 보낸다.
         for (f in factions) {

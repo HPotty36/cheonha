@@ -55,6 +55,8 @@ class Officer(
     var captor: Int = -1,
     /** 사로잡힐 때 군주였는지. 풀려나거나 등용되면 지운다. */
     var wasRuler: Boolean = false,
+    /** 자리를 되찾지 않고 장수로 남은 옛 군주 */
+    var formerLord: Boolean = false,
     /** 관직. 0 없음 ~ 4 대장군 */
     var rank: Int = 0,
     /** 능력치별로 쌓인 경험. 통솔·무력·지력·정치·매력 순 */
@@ -142,6 +144,10 @@ class Game(
     var over: Int = 0,
     var skipBattles: Boolean = false,
     val pendingCaptives: MutableList<Int> = mutableListOf(),
+    /** 돌아온 옛 군주 가운데 누가 군주를 맡을지 아직 정하지 않은 사람 */
+    val pendingLords: MutableList<Int> = mutableListOf(),
+    /** 저장 파일을 마지막으로 손본 규칙 판. 예전 저장을 읽을 때 한 번 고쳐 준다. */
+    var rev: Int = 0,
     /** 황제가 머무는 도시. 그 도시의 주인이 황제를 모신다. */
     var emperorCity: Int = -1,
     val chronicle: MutableList<Chron> = mutableListOf(),

@@ -86,7 +86,7 @@ private enum class Act(val cat: Int, val label: String, val desc: String, val ne
     WALL(0, "축성", "성벽을 올립니다 · 금 120"),
     RELIEF(0, "구휼", "군량을 풀어 민심을 올립니다 · 군량 1,000"),
     DRAFT(1, "징병", "병사를 모읍니다 · 병사 8명에 금 1 · 민심이 낮으면 덜 모입니다"),
-    TRAIN(1, "훈련", "훈련도와 사기를 올립니다"),
+    TRAIN(1, "훈련", "훈련과 사기를 올립니다"),
     MOVE(1, "이동·수송", "장수, 병력, 물자를 이웃한 내 도시로 보냅니다"),
     ATTACK(1, "출진", "이웃한 도시를 공격합니다 · 병사 20명에 군량 1 · 장수마다 이끄는 병력에 한도가 있습니다"),
     SEARCH(2, "탐색", "숨은 인재나 재물을 찾습니다"),
@@ -100,7 +100,7 @@ private enum class Act(val cat: Int, val label: String, val desc: String, val ne
     TRIBUTE(3, "공물", "금 300을 보내 우호도를 올립니다 · 우호도가 높으면 덜 공격해 옵니다"),
     AID(3, "원군 요청", "동맹에게 함께 칠 세력을 정해 달라고 청합니다 · 예물 금 300"),
     SURRENDER(3, "항복 권고", "훨씬 약한 이웃 세력에 항복을 권합니다 · 받아들이면 도시와 장수가 모두 넘어옵니다"),
-    BREAK(3, "동맹 파기", "동맹을 깹니다 · 모든 세력의 우호도와 장수들의 충성도가 떨어집니다", false),
+    BREAK(3, "동맹 파기", "모든 세력의 우호도와 장수들의 충성도가 떨어집니다", false),
     RUMOR(4, "유언비어", "이웃한 도시의 민심과 치안을 떨어뜨립니다"),
     DISCORD(4, "이간", "이웃한 도시에 있는 장수의 충성도를 떨어뜨립니다"),
     SCOUT(4, "정찰", "이웃한 도시의 정보를 여섯 달 동안 봅니다"),
@@ -216,7 +216,7 @@ fun CommandSheet(vm: Vm, tick: Int, cityId: Int, category: Int, onClose: () -> U
                     officers({ draftAmount(it, c) }, { "+" + troopText(draftAmount(it, c)) }) { o -> vm.act { draft(cityId, o.id) } }
                 }
                 Act.TRAIN -> {
-                    Tx("훈련도 ${c.training} / 100", T.small, P.sub, Modifier.padding(bottom = 6.dp))
+                    Tx("훈련 ${c.training} / 100", T.small, P.sub, Modifier.padding(bottom = 6.dp))
                     officers({ trainGain(it) }, { "+${trainGain(it)}" }) { o -> vm.act { train(cityId, o.id) } }
                 }
                 Act.SEARCH -> officers({ it.cha * 2 + it.int }, { "" }) { o -> vm.act { search(cityId, o.id) } }
@@ -331,7 +331,7 @@ fun CommandSheet(vm: Vm, tick: Int, cityId: Int, category: Int, onClose: () -> U
                         val best = idle.maxByOrNull { it.pol }
                         val near = g.factions.filter { it.alive && it.id != g.player && g.borders(g.player, it.id) && g.canAttack(g.player, it.id) }
                         if (near.isEmpty()) Tx("국경을 맞댄 세력이 없습니다.", T.small, P.sub)
-                        Tx("우리 힘이 네 배를 넘고 상대 도시가 셋 이하일 때만 귀를 기울입니다.", T.label, P.sub, Modifier.padding(bottom = 6.dp))
+                        Tx("우리 힘이 네 배 이상이고 상대 도시가 셋 이하일 때만 귀를 기울입니다.", T.label, P.sub, Modifier.padding(bottom = 6.dp))
                         for (f in near.sortedByDescending { if (best != null) g.surrenderChance(best, it.id) else 0 }) {
                             val ch = if (best != null) g.surrenderChance(best, f.id) else 0
                             PickRow(f.name, "도시 ${g.citiesOf(f.id).size} · ${f.persona.label}", if (ch > 0) "최대 $ch%" else "듣지 않음", enabled = ch > 0, dot = f.color) { tFac = f.id }

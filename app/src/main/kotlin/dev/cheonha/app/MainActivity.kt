@@ -16,6 +16,7 @@ import dev.cheonha.app.ui.BattleScreen
 import dev.cheonha.app.ui.CaptiveSheet
 import dev.cheonha.app.ui.CheonhaTheme
 import dev.cheonha.app.ui.ChronicleScreen
+import dev.cheonha.app.ui.LordSheet
 import dev.cheonha.app.ui.OfferSheet
 import dev.cheonha.app.ui.FactionsScreen
 import dev.cheonha.app.ui.GameOver
@@ -73,6 +74,7 @@ fun App(vm: Vm) {
                 else -> {
                     MainScreen(vm, tick)
                     OfferSheet(vm, tick)
+                    LordSheet(vm, tick)
                     CaptiveSheet(vm, tick)
                 }
             }
