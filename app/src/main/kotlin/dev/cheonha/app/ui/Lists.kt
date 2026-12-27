@@ -34,6 +34,7 @@ import dev.cheonha.core.RANKS
 import dev.cheonha.core.RANK_MERIT
 import dev.cheonha.core.TITLES
 import dev.cheonha.core.answerOffer
+import dev.cheonha.core.boundCaptive
 import dev.cheonha.core.buyBack
 import dev.cheonha.core.captiveChance
 import dev.cheonha.core.demandRansom
@@ -150,7 +151,7 @@ fun OfficersScreen(vm: Vm, tick: Int) {
             val temper = temperText(o)
             if (bonds.isNotEmpty()) InfoLine("가까운 사이", bonds.take(6).joinToString(", "))
             if (temper.isNotEmpty()) InfoLine("기질", temper + if (Lore.isSteadfast(o.name)) " · 잘 넘어가지 않고 충성도가 천천히 떨어집니다" else " · 쉽게 넘어가고 충성도가 빨리 떨어집니다")
-            if (o.status == Status.ACTIVE && g.fac(o.faction).ruler != o.id && g.devoted(o)) InfoLine("충의", "주군과 가까운 사이라 등용에도 이간에도 넘어가지 않습니다")
+            if (o.status == Status.ACTIVE && g.fac(o.faction).ruler != o.id && g.devoted(o)) InfoLine("충의", "주군과 가까운 사이라 등용과 이간이 거의 통하지 않습니다")
             if (mine) InfoLine("성장", if (o.grown >= MAX_GROWTH) "더 자라기 어렵습니다" else "일을 맡을수록 그 능력이 오릅니다 · 지금까지 +${o.grown}")
 
             if (mine) {
@@ -162,8 +163,7 @@ fun OfficersScreen(vm: Vm, tick: Int) {
                 val chanceNow = g.captiveChance(o, g.player, 70)
                 Spacer(Modifier.height(6.dp))
                 Tx(
-                    if (chanceNow == 0) "주군이 우리 편이 되지 않는 한 마음을 돌리지 않습니다."
-                    else "${g.cities[o.city].name}의 인사 › 포로 설득에서 다시 권할 수 있습니다. 지금은 $chanceNow% 안팎입니다.",
+                    (if (g.boundCaptive(o, g.player)) "주군과 뜻을 같이하는 사이라 좀처럼 마음을 돌리지 않습니다. 주군이 먼저 우리 편이 되면 달라집니다. " else "") + "${g.cities[o.city].name}의 인사 › 포로 설득에서 다시 권할 수 있습니다. 지금은 $chanceNow% 안팎입니다.",
                     T.small, P.sub,
                 )
                 Spacer(Modifier.height(12.dp))
@@ -306,7 +306,7 @@ fun CaptiveSheet(vm: Vm, tick: Int) {
             Tx(
                 when {
                     asked -> "거절했습니다. 가두거나, 풀어 주거나, 처단하십시오."
-                    ch == 0 -> "주군과 뜻을 같이하는 사이라, 주군이 우리 편이 되지 않는 한 넘어오지 않습니다."
+                    game.boundCaptive(o, game.player) -> "주군과 뜻을 같이하는 사이라 좀처럼 넘어오지 않습니다. 주군이 먼저 우리 편이 되면 달라집니다. 거절해도 풀려나지 않습니다."
                     else -> "거절해도 풀려나지 않습니다."
                 },
                 T.label, P.sub, Modifier.padding(top = 4.dp, bottom = 10.dp, start = 4.dp),

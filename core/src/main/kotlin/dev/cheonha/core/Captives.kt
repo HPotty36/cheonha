@@ -11,13 +11,21 @@ fun Game.heldAbroad(f: Int): List<Officer> =
     officers.filter { it.status == Status.CAPTIVE && it.faction == f && it.captor != f }
 
 /** 포로가 등용에 응할 확률. 원래 주군과 의형제이거나 한집안이면 주군이 살아 있는 한 0이다. */
+/** 세력이 무너진 뒤에도 살아 있는, 의형제나 한집안인 옛 주군 */
+private fun Game.oldLord(o: Officer): Officer? =
+    officers.firstOrNull { it.wasRuler && it.id != o.id && Lore.bonded(it.name, o.name) && (it.status == Status.ACTIVE || it.status == Status.CAPTIVE || it.status == Status.FREE) }
+
+/** 주군에게 마음이 묶여 있어 좀처럼 넘어오지 않는 포로인가. 주군이 먼저 captor 편이 되면 풀린다. */
+fun Game.boundCaptive(o: Officer, captor: Int): Boolean {
+    if (o.faction >= 0 && fac(o.faction).alive && devoted(o)) return true
+    val lord = oldLord(o) ?: return false
+    return !(lord.status == Status.ACTIVE && lord.faction == captor)
+}
+
 fun Game.captiveChance(o: Officer, captor: Int, persuaderCha: Int = 60): Int {
     val homeAlive = o.faction >= 0 && fac(o.faction).alive
-    if (homeAlive && devoted(o)) return 0
-    // 세력이 무너졌어도 의형제나 한집안인 옛 주군이 살아 있으면, 그 주군이 먼저 넘어와야 따라온다.
-    val lord = officers.firstOrNull { it.wasRuler && it.id != o.id && Lore.bonded(it.name, o.name) && (it.status == Status.ACTIVE || it.status == Status.CAPTIVE || it.status == Status.FREE) }
+    val lord = oldLord(o)
     val lordJoined = lord != null && lord.status == Status.ACTIVE && lord.faction == captor
-    if (lord != null && !lordJoined) return 0
     val rulerCha = off(fac(captor).ruler).cha
     val months = if (o.jailedTurn >= 0) (turn - o.jailedTurn).clamp(0, 12) else 0
     var ch = 30 + (rulerCha - 60) / 2 + (persuaderCha - 60) / 3 + (75 - o.loyalty) / 2 + months * 2
@@ -27,6 +35,8 @@ fun Game.captiveChance(o: Officer, captor: Int, persuaderCha: Int = 60): Int {
     if (Lore.isSteadfast(o.name)) ch -= 20
     if (Lore.isFickle(o.name)) ch += 20
     if (holdsEmperor(captor)) ch += 8
+    // 주군에게 묶인 사람은 아주 드물게만 마음을 돌린다.
+    if (boundCaptive(o, captor)) return (ch / 5).clamp(1, 10)
     return ch.clamp(2, 90)
 }
 

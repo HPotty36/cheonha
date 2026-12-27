@@ -254,13 +254,20 @@ class CoreTest {
         assertTrue("실패한 명령이 행동을 써 버림", g.idleIn(c.id).size == g.inCity(c.id).size)
     }
 
-    @Test fun swornBrothersNeverTurn() {
+    @Test fun swornBrothersRarelyTurn() {
         val g = game(1, "조조")
         val guan = g.officers.first { it.name == "관우" }
+        val cao = g.off(g.fac(g.player).ruler)
         assertTrue(g.devoted(guan))
-        assertEquals(0, g.recruitChance(g.off(g.fac(g.player).ruler), guan))
+        guan.loyalty = 100
+        assertTrue(g.recruitChance(cao, guan) in 1..5)
+        guan.loyalty = 70
+        assertTrue("이간으로 흔들면 조금 오른다", g.recruitChance(cao, guan) in 6..15)
+        g.endTurn()
+        assertTrue("다달이 마음을 다잡는다", guan.loyalty > 70)
         guan.status = Status.CAPTIVE; guan.captor = g.player; guan.city = World.cityId("허창")
-        assertEquals(0, g.captiveChance(guan, g.player, 99))
+        assertTrue(g.boundCaptive(guan, g.player))
+        assertTrue(g.captiveChance(guan, g.player, 99) in 1..10)
         assertTrue(Lore.isSteadfast("조운") && Lore.isFickle("여포"))
     }
 

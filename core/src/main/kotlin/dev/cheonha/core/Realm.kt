@@ -67,7 +67,7 @@ fun temperText(o: Officer): String = when {
     else -> ""
 }
 
-/** 지금 섬기는 군주와 의형제이거나 한집안이면 무슨 일이 있어도 돌아서지 않는다. */
+/** 지금 섬기는 군주와 의형제이거나 한집안인가. 등용과 이간이 거의 통하지 않는다. */
 fun Game.devoted(o: Officer): Boolean {
     if (o.faction < 0 || !fac(o.faction).alive) return false
     val ruler = off(fac(o.faction).ruler)

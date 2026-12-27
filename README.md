@@ -11,7 +11,7 @@
 초상화와 장식 없이 글자와 색으로만 정리했고, 폰을 세로로 들고 한 손으로 한 턴을 넘깁니다.
 
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3E8E41?style=flat-square&logo=android&logoColor=white)](#설치)
-[![버전](https://img.shields.io/badge/version-0.2.0-1B1B1B?style=flat-square)](../../releases)
+[![버전](https://img.shields.io/badge/version-0.2.1-1B1B1B?style=flat-square)](../../releases)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](build.gradle.kts)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-UI-2F5DA8?style=flat-square&logo=jetpackcompose&logoColor=white)](app/build.gradle.kts)
 [![앱 내 업데이트](https://img.shields.io/badge/update-in--app-75726B?style=flat-square)](app/src/main/kotlin/dev/cheonha/app/update/Updater.kt)
@@ -95,7 +95,7 @@
 통솔·무력·지력·정치·매력 다섯 능력치와 특기 하나를 가집니다. 일을 맡을수록 그 능력이 조금씩 오르고, 공적이 쌓입니다. 능력치는 정사와 연의의 행적을 바탕으로 이 게임에서 새로 매겼습니다. 나이가 차면 등장하고 수명이 다하면 세상을 떠납니다. 군주가 죽으면 후계자가 뒤를 잇습니다. 역사 인물이 모두 떠난 뒤에도 판이 이어지도록, 장수가 모자란 세력에는 이름 없는 새 인물이 해마다 조금씩 들어옵니다.
 
 ### 인물 관계
-유비·관우·장비 같은 의형제와 한집안 사람들은 서로 묶여 있습니다. 주군과 묶인 장수는 등용에도 이간에도 넘어가지 않고, 잡혀도 주군이 먼저 넘어오기 전에는 마음을 돌리지 않습니다. 묶인 사람끼리 함께 싸우면 조금 더 강합니다. 조운처럼 의리가 굳은 사람은 충성도가 천천히 떨어지고, 여포처럼 야심이 큰 사람은 빨리 떨어집니다.
+유비·관우·장비 같은 의형제와 한집안 사람들은 서로 묶여 있습니다. 주군과 묶인 장수에게는 등용과 이간이 거의 통하지 않고(등용 1~5%), 잡혀도 주군이 먼저 넘어오기 전에는 좀처럼 마음을 돌리지 않습니다(10% 이하). 이간으로 충성도를 깎아 두면 등용 확률이 조금 오르지만, 다달이 다시 마음을 다잡습니다. 묶인 사람끼리 함께 싸우면 조금 더 강합니다. 조운처럼 의리가 굳은 사람은 충성도가 천천히 떨어지고, 여포처럼 야심이 큰 사람은 빨리 떨어집니다.
 
 ### 관직과 황제
 도시가 늘면 군주의 작위가 태수 → 자사 → 주목 → 공 → 왕 → 황제로 오릅니다. 공적을 쌓은 장수에게는 교위 · 중랑장 · 장군 · 대장군을 줄 수 있습니다. 관직이 오르면 이끄는 병력이 늘고 충성도가 오릅니다. 자리 수는 작위에 따라 정해집니다. 황제가 있는 도시(190년에는 낙양, 그 뒤로는 허창)를 차지하면 등용과 외교가 조금 더 잘 통하고 관직 자리가 둘 늘어납니다.

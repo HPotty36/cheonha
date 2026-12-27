@@ -11,7 +11,7 @@
 No portraits, no ornament. Text and color only, built for one-handed play in portrait.
 
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3E8E41?style=flat-square&logo=android&logoColor=white)](#install)
-[![Version](https://img.shields.io/badge/version-0.2.0-1B1B1B?style=flat-square)](../../releases)
+[![Version](https://img.shields.io/badge/version-0.2.1-1B1B1B?style=flat-square)](../../releases)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](build.gradle.kts)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-UI-2F5DA8?style=flat-square&logo=jetpackcompose&logoColor=white)](app/build.gradle.kts)
 [![In-app update](https://img.shields.io/badge/update-in--app-75726B?style=flat-square)](app/src/main/kotlin/dev/cheonha/app/update/Updater.kt)
@@ -97,7 +97,7 @@ You can ask a captured officer to join, but a refusal does not set them free. Ja
 Each has five stats (leadership, war, intellect, politics, charm) and one skill. Stats grow a little with the work an officer does, and merit accumulates. Stats were assigned for this game from the historical record and the novel. Officers appear when they come of age and die when their time comes. When a ruler dies an heir takes over. After the historical cast is gone, factions that run short of officers receive a few unnamed newcomers each year so the game can continue.
 
 ### Bonds
-Sworn brothers such as Liu Bei, Guan Yu, and Zhang Fei, and members of the same family, are bound to each other. An officer bound to their ruler cannot be poached or turned, and a bound captive will not join until their lord does. Bound officers fight slightly better together. Steadfast officers such as Zhao Yun lose loyalty slowly, and ambitious ones such as Lü Bu lose it fast.
+Sworn brothers such as Liu Bei, Guan Yu, and Zhang Fei, and members of the same family, are bound to each other. Poaching and discord barely work on an officer bound to their ruler (1 to 5% to recruit), and a bound captive rarely joins until their lord does (10% at most). Discord lowers their loyalty and raises the odds a little, but they steady themselves month by month. Bound officers fight slightly better together. Steadfast officers such as Zhao Yun lose loyalty slowly, and ambitious ones such as Lü Bu lose it fast.
 
 ### Ranks and the emperor
 As a realm grows its ruler rises from prefect to inspector, governor, duke, king, and emperor. Officers with enough merit can be made colonel, commandant, general, or grand general, which raises the troops they lead and their loyalty. The number of posts depends on the ruler's title. Holding the emperor's city (Luoyang in 190, Xuchang later) helps recruitment and diplomacy a little and adds two posts.

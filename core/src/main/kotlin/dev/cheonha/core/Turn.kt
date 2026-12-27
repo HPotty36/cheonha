@@ -93,7 +93,8 @@ private fun Game.officerMonth(o: Officer) {
     if (o.status != Status.ACTIVE) return
     val fa = fac(o.faction)
     if (fa.ruler == o.id) { o.loyalty = 100; return }
-    if (devoted(o)) { o.loyalty = maxOf(o.loyalty, 95); return }
+    // 주군과 묶인 사람은 흔들려도 다달이 마음을 다잡는다.
+    if (devoted(o)) { if (o.loyalty < 95) o.loyalty = minOf(95, o.loyalty + 2); return }
     // 의리가 굳은 사람은 천천히, 야심이 큰 사람은 빨리 마음이 뜬다. 관직은 마음을 붙든다.
     val drift = (if (Lore.isSteadfast(o.name)) 5 else if (Lore.isFickle(o.name)) 30 else 15) - o.rank * 2
     if (chance(drift)) o.loyalty = (o.loyalty - 1 - rnd(2)).clamp(0, 100)

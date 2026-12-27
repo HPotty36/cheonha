@@ -154,8 +154,8 @@ fun Game.recruitChance(o: Officer, t: Officer): Int {
     if (t.status == Status.FREE || t.status == Status.CAPTIVE) {
         return (45 + (o.cha - 60) * 8 / 10 + (rulerCha - 70) * 3 / 10 + bonus + court).clamp(10, 95)
     }
-    // 주군과 의형제이거나 한집안인 사람은 넘어오지 않는다.
-    if (devoted(t)) return 0
+    // 주군과 의형제이거나 한집안인 사람은 아주 드물게만 넘어온다. 이간으로 충성도를 깎아 두면 조금 오른다.
+    if (devoted(t)) return (1 + (o.cha - 60) / 10 + (95 - t.loyalty) / 3).clamp(1, 15)
     var ch = (75 - t.loyalty) * 12 / 10 + (o.cha - 60) * 4 / 10 + bonus + court - t.rank * 5
     if (Lore.isSteadfast(t.name)) ch /= 2
     if (Lore.isFickle(t.name)) ch = ch * 3 / 2 + 5
@@ -326,10 +326,12 @@ fun Game.discord(cityId: Int, offId: Int, targetId: Int): Outcome {
     if (!canAttack(cities[cityId].owner, t.faction)) return fail("동맹이나 정전 중인 세력에는 계략을 쓸 수 없습니다.")
     o.acted = true
     gain(o, STAT_INT, 4)
-    if (devoted(t)) return done("${o.name}: ${t.name.j("은", "는")} 주군과 한몸 같아 흔들리지 않습니다.")
-    if (!chance(ployChance(o, t.city) / (if (Lore.isSteadfast(t.name)) 2 else 1))) return done("${o.name}: ${t.name.j("을", "를")} 흔들지 못했습니다.")
+    val firm = devoted(t)
+    if (!chance(ployChance(o, t.city) / (if (firm) 3 else if (Lore.isSteadfast(t.name)) 2 else 1))) {
+        return done(if (firm) "${o.name}: ${t.name.j("은", "는")} 주군과 가까운 사이라 좀처럼 흔들리지 않습니다." else "${o.name}: ${t.name.j("을", "를")} 흔들지 못했습니다.")
+    }
     val before = t.loyalty
-    t.loyalty = (t.loyalty - 8 - rnd(10)).clamp(0, 100)
+    t.loyalty = (t.loyalty - (if (firm) 4 + rnd(5) else 8 + rnd(10))).clamp(0, 100)
     return done("${o.name}: ${t.name} 충성도 $before → ${t.loyalty}")
 }
 
