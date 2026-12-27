@@ -158,7 +158,7 @@ fun Dot(color: Color, size: Int = 10) {
 
 @Composable
 fun Meter(fraction: Float, color: Color, modifier: Modifier = Modifier) {
-    Box(modifier.height(6.dp).clip(RoundedCornerShape(3.dp)).background(P.raised)) {
+    Box(modifier.heightIn(min = 3.dp, max = 6.dp).clip(RoundedCornerShape(3.dp)).background(P.raised)) {
         Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(6.dp).clip(RoundedCornerShape(3.dp)).background(color))
     }
 }
@@ -182,7 +182,7 @@ fun Toggle(checked: Boolean, onChange: (Boolean) -> Unit) {
 
 /** 값과 이름을 위아래로 둔 한 칸 */
 @Composable
-fun Stat(label: String, value: String, modifier: Modifier = Modifier, valueColor: Color = P.ink, note: String = "") {
+fun Stat(label: String, value: String, modifier: Modifier = Modifier, valueColor: Color = P.ink, note: String = "", meter: Float = -1f) {
     Column(modifier) {
         Tx(label, T.label, P.sub, maxLines = 1)
         Row(verticalAlignment = Alignment.Bottom) {
@@ -192,6 +192,7 @@ fun Stat(label: String, value: String, modifier: Modifier = Modifier, valueColor
                 Tx(note, T.label, P.sub, maxLines = 1)
             }
         }
+        if (meter >= 0f) Meter(meter, if (valueColor == P.ink) P.sub else valueColor, Modifier.padding(top = 3.dp, end = 14.dp).fillMaxWidth().height(3.dp))
     }
 }
 

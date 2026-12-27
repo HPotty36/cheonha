@@ -33,7 +33,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import dev.cheonha.app.Screen
 import dev.cheonha.app.Vm
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.unit.sp
 import dev.cheonha.core.Setup
+import dev.cheonha.core.Status
+import dev.cheonha.core.TITLES
+import dev.cheonha.core.titleOf
 import dev.cheonha.core.World
 import dev.cheonha.core.troopText
 import kotlinx.coroutines.delay
@@ -51,26 +57,45 @@ fun ScreenHeader(title: String, onBack: () -> Unit, trailing: @Composable () -> 
 fun TitleScreen(vm: Vm, tick: Int) {
     vm.observe()
     val auto = vm.saveInfo(0)
-    Column(Modifier.fillMaxSize().padding(28.dp)) {
-        Spacer(Modifier.weight(1f))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Dot(factionColor(1), 12); Dot(factionColor(5), 12); Dot(factionColor(6), 12)
+    LaunchedEffect(Unit) { vm.updater.checkQuietly() }
+    // 바탕에 적벽 무렵의 판도를 옅게 깐다.
+    val colors = remember {
+        val map = HashMap<Int, Int>()
+        for (f in World.scenarios.last().factions) for ((name, _) in f.cities) map[World.cityId(name)] = f.color
+        map
+    }
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+            MiniMap(Modifier.fillMaxSize().padding(top = 20.dp, start = 12.dp, end = 12.dp), faint = true) { id -> colors[id]?.let { factionColor(it) } }
+            Watermark("天下一統", Modifier.align(Alignment.TopEnd).padding(top = 24.dp, end = 18.dp), size = 80)
         }
-        Spacer(Modifier.height(14.dp))
-        Tx("천하일통", T.display)
-        Tx("삼국지 턴제 전략", T.body, P.sub)
-        Spacer(Modifier.weight(1.4f))
-        if (auto != null) {
-            Btn("이어 하기", Modifier.fillMaxWidth(), primary = true) { vm.sound.play(dev.cheonha.app.Sfx.TAP); if (!vm.load(0)) vm.say("저장 파일을 읽지 못했습니다.", false) }
-            Tx(auto, T.label, P.sub, Modifier.padding(top = 6.dp, bottom = 14.dp, start = 4.dp))
+        Column(Modifier.fillMaxWidth().padding(horizontal = 28.dp).padding(bottom = 28.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Dot(factionColor(1), 12); Dot(factionColor(5), 12); Dot(factionColor(6), 12)
+            }
+            Spacer(Modifier.height(12.dp))
+            Tx("천하일통", T.display.copy(fontSize = 40.sp, lineHeight = 48.sp))
+            Tx("삼국지 턴제 전략", T.body, P.sub)
+            Spacer(Modifier.height(6.dp))
+            Tx("도시 ${World.cityDefs.size} · 시나리오 ${World.scenarios.size} · 군주를 골라 천하를 하나로", T.label, P.sub)
+            Spacer(Modifier.height(28.dp))
+            UpdateLine(
+                vm.updater,
+                Modifier.fillMaxWidth().padding(bottom = 14.dp).clip(RoundedCornerShape(14.dp)).background(P.surface).border(1.dp, P.line, RoundedCornerShape(14.dp)).padding(14.dp),
+            )
+            if (auto != null) {
+                Btn("이어 하기", Modifier.fillMaxWidth(), primary = true) { vm.sound.play(dev.cheonha.app.Sfx.TAP); if (!vm.load(0)) vm.say("저장 파일을 읽지 못했습니다.", false) }
+                Tx(auto, T.label, P.sub, Modifier.padding(top = 6.dp, bottom = 14.dp, start = 4.dp))
+            }
+            Btn("새 게임", Modifier.fillMaxWidth(), primary = auto == null) { vm.go(Screen.NEW_GAME) }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Btn("불러오기", Modifier.weight(1f)) { vm.go(Screen.LOAD) }
+                Btn("설정", Modifier.weight(1f)) { vm.go(Screen.SETTINGS) }
+            }
+            Spacer(Modifier.height(10.dp))
+            Tx("v${vm.updater.current}", T.label, P.sub, Modifier.align(Alignment.CenterHorizontally))
         }
-        Btn("새 게임", Modifier.fillMaxWidth(), primary = auto == null) { vm.go(Screen.NEW_GAME) }
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Btn("불러오기", Modifier.weight(1f)) { vm.go(Screen.LOAD) }
-            Btn("설정", Modifier.weight(1f)) { vm.go(Screen.SETTINGS) }
-        }
-        Spacer(Modifier.height(12.dp))
     }
 }
 
@@ -211,6 +236,8 @@ fun SettingsScreen(vm: Vm, tick: Int) {
             Divider()
             SettingRow("전투 건너뛰기", "전투를 자동으로 처리하고 결과만 봅니다.", vm.skipBattles) { vm.setSkipBattles(it) }
             Divider()
+            UpdateLine(vm.updater, Modifier.fillMaxWidth().padding(vertical = 12.dp), always = true)
+            Divider()
             if (inGame) {
                 Spacer(Modifier.height(20.dp))
                 Btn("저장과 불러오기", Modifier.fillMaxWidth()) { vm.go(Screen.LOAD) }
@@ -227,16 +254,67 @@ fun GameOver(vm: Vm, tick: Int) {
     vm.observe()
     val g = vm.g
     val won = g.over == 1
-    Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.Center) {
-        Tx(if (won) "천하를 통일했습니다" else "세력이 멸망했습니다", T.display)
-        Spacer(Modifier.height(8.dp))
-        Tx(
-            if (won) "${g.dateText}, ${g.fac(g.player).name}의 깃발이 모든 성에 올랐습니다."
-            else "${g.dateText}, 더 지킬 성이 남지 않았습니다.",
-            T.body, P.sub,
-        )
-        Spacer(Modifier.height(32.dp))
-        Btn("처음 화면으로", Modifier.fillMaxWidth(), primary = true) { vm.quitToTitle() }
+    val me = g.fac(g.player)
+    val months = g.stats["turns"] ?: 0
+    val heroes = g.officers.filter { it.faction == g.player && it.status == Status.ACTIVE && it.id != me.ruler && it.merit > 0 }.sortedByDescending { it.merit }.take(5)
+    Box(Modifier.fillMaxSize()) {
+        Watermark(if (won) "天下一統" else "一場春夢", Modifier.align(Alignment.TopEnd).padding(top = 28.dp, end = 14.dp), size = 84)
+        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
+            item {
+                Spacer(Modifier.height(48.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Dot(factionColor(me.color), 10)
+                    Spacer(Modifier.width(8.dp))
+                    Tx((if (g.startYear > 0) "${g.startYear}년 – " else "") + g.dateText, T.small, P.sub)
+                }
+                Spacer(Modifier.height(10.dp))
+                Tx(if (won) "천하를\n통일했습니다" else "세력이\n멸망했습니다", T.display.copy(fontSize = 36.sp, lineHeight = 44.sp))
+                Spacer(Modifier.height(10.dp))
+                Tx(
+                    if (won) "${TITLES[g.titleOf(g.player)]} ${me.name}의 깃발이 ${World.cityDefs.size}개 성에 모두 올랐습니다."
+                    else "${me.name}에게는 더 지킬 성이 남지 않았습니다.",
+                    T.body, P.sub,
+                )
+                Spacer(Modifier.height(20.dp))
+                MiniMap(Modifier.fillMaxWidth().height(230.dp).clip(RoundedCornerShape(16.dp)).background(P.surface).border(1.dp, P.line, RoundedCornerShape(16.dp)).padding(10.dp)) { id ->
+                    g.cities[id].owner.takeIf { it >= 0 }?.let { factionColor(g.fac(it).color) }
+                }
+                Spacer(Modifier.height(18.dp))
+                Row(Modifier.fillMaxWidth()) {
+                    Stat("걸린 시간", if (months > 0) "${months / 12}년 ${months % 12}개월" else "-", Modifier.weight(1.3f))
+                    Stat("전투", "${g.stats["battlesWon"] ?: 0}승 ${g.stats["battlesLost"] ?: 0}패", Modifier.weight(1f))
+                    Stat("빼앗은 성", "${g.stats["citiesTaken"] ?: 0}", Modifier.weight(0.8f))
+                    Stat("등용", "${g.stats["recruited"] ?: 0}명", Modifier.weight(0.8f))
+                }
+                if (heroes.isNotEmpty()) {
+                    Spacer(Modifier.height(22.dp))
+                    Tx("공신", T.head)
+                    Spacer(Modifier.height(6.dp))
+                    for ((i, o) in heroes.withIndex()) {
+                        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Tx("${i + 1}", T.bodyB, P.sub, Modifier.width(24.dp))
+                            Column(Modifier.weight(1f)) {
+                                Tx(o.name + rankTag(o), T.bodyB)
+                                Tx(statLine(o), T.label, P.sub)
+                            }
+                            Tx("공적 ${o.merit}", T.small, P.sub)
+                        }
+                        if (i < heroes.size - 1) Divider()
+                    }
+                }
+                if (g.chronicle.isNotEmpty()) {
+                    Spacer(Modifier.height(22.dp))
+                    Tx("연표", T.head)
+                    Spacer(Modifier.height(2.dp))
+                }
+            }
+            chronicleItems(g.chronicle.groupBy { it.year }.toSortedMap())
+            item {
+                Spacer(Modifier.height(20.dp))
+                Btn("처음 화면으로", Modifier.fillMaxWidth(), primary = true) { vm.quitToTitle() }
+                Spacer(Modifier.height(28.dp))
+            }
+        }
     }
 }
 

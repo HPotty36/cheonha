@@ -254,6 +254,144 @@ class CoreTest {
         assertTrue("실패한 명령이 행동을 써 버림", g.idleIn(c.id).size == g.inCity(c.id).size)
     }
 
+    @Test fun swornBrothersNeverTurn() {
+        val g = game(1, "조조")
+        val guan = g.officers.first { it.name == "관우" }
+        assertTrue(g.devoted(guan))
+        assertEquals(0, g.recruitChance(g.off(g.fac(g.player).ruler), guan))
+        guan.status = Status.CAPTIVE; guan.captor = g.player; guan.city = World.cityId("허창")
+        assertEquals(0, g.captiveChance(guan, g.player, 99))
+        assertTrue(Lore.isSteadfast("조운") && Lore.isFickle("여포"))
+    }
+
+    private fun capture(g: Game, name: String, captor: Int, city: String): Officer {
+        val o = g.officers.first { it.name == name }
+        val old = g.cities[o.city]
+        o.status = Status.CAPTIVE; o.captor = captor; o.city = World.cityId(city)
+        g.pickGovernor(old)
+        g.settleCaptives()
+        return o
+    }
+
+    @Test fun refusedCaptiveIsNotReleased() {
+        val g = game(1, "조조")
+        val mi = capture(g, "미축", g.player, "허창")
+        assertTrue(mi.id in g.pendingCaptives)
+        g.handleCaptive(mi.id, 0)
+        if (mi.status == Status.CAPTIVE) {
+            assertTrue("거절한 포로가 결정 대기에서 빠짐", mi.id in g.pendingCaptives)
+            assertFalse("같은 달에 다시 권할 수 있음", g.handleCaptive(mi.id, 0).ok)
+            assertTrue(g.handleCaptive(mi.id, 3).ok)
+            assertEquals(Status.CAPTIVE, mi.status)
+            assertTrue(mi in g.jailed(g.player))
+        }
+    }
+
+    @Test fun ransomAndExchange() {
+        val g = game(1, "조조")
+        val liu = g.factions.first { it.name == "유비" }.id
+        val mi = capture(g, "미축", g.player, "허창")
+        g.handleCaptive(mi.id, 3)
+        g.cities[World.cityId("여남")].gold = 9000
+        val before = g.cities[World.cityId("허창")].gold
+        for (i in 1..30) { if (mi.status != Status.CAPTIVE) break; mi.askedTurn = -1; g.demandRansom(mi.id) }
+        assertEquals(Status.ACTIVE, mi.status)
+        assertEquals(liu, mi.faction)
+        assertEquals(before + ransomPrice(mi), g.cities[World.cityId("허창")].gold)
+
+        val gan = capture(g, "간옹", g.player, "허창")
+        g.handleCaptive(gan.id, 3)
+        val mine = g.officers.first { it.name == "이통" }
+        mine.status = Status.CAPTIVE; mine.captor = liu; mine.city = World.cityId("여남"); mine.jailedTurn = 0
+        assertTrue(mine in g.heldAbroad(g.player))
+        g.exchangeCaptives(gan.id, mine.id)
+        if (mine.status == Status.ACTIVE) { assertEquals(g.player, mine.faction); assertEquals(Status.ACTIVE, gan.status) }
+        val back = g.officers.first { it.name == "주령" }
+        back.status = Status.CAPTIVE; back.captor = liu; back.city = World.cityId("여남"); back.jailedTurn = 0
+        g.cities[World.cityId("허창")].gold = 9000
+        for (i in 1..30) { if (back.status != Status.CAPTIVE) break; back.askedTurn = -1; g.buyBack(World.cityId("허창"), back.id) }
+        assertEquals(Status.ACTIVE, back.status)
+    }
+
+    @Test fun armySizeIsLimitedByOfficers() {
+        val g = game(1, "조조")
+        val from = g.cities[World.cityId("허창")]
+        from.troops = 90000; from.food = 99999
+        val one = g.idleIn(from.id).first { it.id != g.fac(g.player).ruler }
+        g.launchAttack(from.id, World.cityId("여남"), listOf(one.id), 90000)
+        val b = g.battle!!
+        assertEquals(leadCap(one), b.startAtk)
+        assertEquals(90000 - leadCap(one), from.troops)
+    }
+
+    @Test fun officersGrowAndEarnRank() {
+        val g = game(1, "조조")
+        val c = g.cities[World.cityId("허창")]
+        c.gold = 9000
+        val o = g.inCity(c.id).first { it.id != g.fac(g.player).ruler && it.pol < 80 }
+        val pol = o.pol
+        g.gain(o, STAT_POL, 36)
+        assertEquals(pol + 3, o.pol)
+        assertEquals(3, o.grown)
+        g.gain(o, STAT_POL, 12 * 40)
+        assertTrue(o.grown <= MAX_GROWTH)
+        assertFalse("공적 없이 임명됨", o.merit < RANK_MERIT[1] && g.promote(c.id, o.id).ok)
+        o.merit = 100
+        val cap = leadCap(o)
+        assertTrue(g.promote(c.id, o.id).ok)
+        assertEquals(1, o.rank)
+        assertTrue(leadCap(o) > cap)
+    }
+
+    @Test fun weakNeighborCanSurrender() {
+        val g = game(2, "조조")
+        val jin = g.factions.first { it.name == "금선" }.id
+        val c = g.cities[World.cityId("강릉")]
+        var done = false
+        for (i in 1..200) {
+            g.inCity(c.id).forEach { it.acted = false }
+            val envoy = g.idleIn(c.id).maxByOrNull { it.pol }!!
+            assertTrue(g.surrenderChance(envoy, jin) > 0)
+            g.demandSurrender(c.id, envoy.id, jin)
+            if (!g.fac(jin).alive) { done = true; break }
+        }
+        assertTrue(done)
+        assertEquals(g.player, g.cities[World.cityId("무릉")].owner)
+        for (o in g.officers) if (o.status == Status.ACTIVE) assertEquals(o.name, o.faction, g.cities[o.city].owner)
+        assertTrue(g.chronicle.isNotEmpty())
+    }
+
+    @Test fun offersAndTerrain() {
+        val g = game(1, "조조")
+        val liu = g.factions.first { it.name == "유비" }.id
+        g.offers.add(Offer(liu, 0))
+        assertTrue(g.answerOffer(0, true).ok)
+        assertTrue(g.allied(g.player, liu))
+        assertTrue(g.breakAlliance(liu).ok)
+        assertFalse(g.allied(g.player, liu))
+        assertEquals(Terrain.PASS, Lore.terrain[World.cityId("자동")])
+        assertEquals(World.cityId("허창"), g.emperorCity)
+        assertTrue(g.holdsEmperor(g.player))
+    }
+
+    /** 모든 도시를 공격까지 맡기고 20년을 돌린다. 포로는 전부 가둔다. */
+    @Test fun corpsCanRunTheRealm() {
+        val g = game(1, "조조", 21L)
+        g.skipBattles = true
+        for (m in 1..240) {
+            if (g.over != 0) break
+            for (c in g.citiesOf(g.player)) c.corps = 2
+            for (id in g.pendingCaptives.toList()) g.handleCaptive(id, 3)
+            while (g.offers.isNotEmpty()) g.answerOffer(0, m % 7 == 0)
+            g.endTurn()
+            assertEquals(-1, g.aiCursor)
+            for (o in g.officers) if (o.status == Status.ACTIVE) assertEquals("${g.dateText} ${o.name}", o.faction, g.cities[o.city].owner)
+            for (o in g.officers) if (o.status == Status.CAPTIVE && o.id !in g.pendingCaptives) assertEquals("${g.dateText} 포로 ${o.name}", o.captor, g.cities[o.city].owner)
+        }
+        println("[corps] ${g.dateText} over=${g.over} 도시 ${g.citiesOf(g.player).size} 작위 ${TITLES[g.titleOf(g.player)]} 연표 ${g.chronicle.size}건 승 ${g.stats["battlesWon"]} 패 ${g.stats["battlesLost"]}")
+        assertTrue(g.chronicle.isNotEmpty())
+    }
+
     @Test fun josa() {
         assertEquals("조조가", "조조".j("이", "가"))
         assertEquals("원술을", "원술".j("을", "를"))

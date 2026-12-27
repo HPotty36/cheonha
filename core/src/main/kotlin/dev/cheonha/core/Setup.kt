@@ -91,6 +91,7 @@ object Setup {
         val game = Game(
             scn, s.year, s.month, facByRuler[rulerName] ?: error("없는 군주: $rulerName"), difficulty,
             cities, officers.toMutableList(), factions, if (seed == 0L) 88172645463325252L else seed,
+            emperorCity = World.cityId(if (s.year < 196) "낙양" else "허창"), startYear = s.year,
         )
         // 장수가 없는 도시에는 장수가 가장 많은 도시에서 한 명을 보낸다.
         for (f in factions) {
@@ -102,6 +103,7 @@ object Setup {
                 pool.minByOrNull { it.total }?.city = c.id
             }
             for (c in game.citiesOf(f.id)) game.pickGovernor(c)
+            f.title = game.titleOf(f.id)
         }
         return game
     }

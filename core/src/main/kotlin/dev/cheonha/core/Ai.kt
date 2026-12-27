@@ -15,6 +15,7 @@ fun Game.runCity(c: City, military: Boolean) {
     val front = isFront(c)
     val persona = fac(f).persona
     var rewarded = false
+    var promoted = f == player
     var guard = 0
     while (guard++ < 12) {
         val idle = idleIn(c.id)
@@ -22,6 +23,11 @@ fun Game.runCity(c: City, military: Boolean) {
         if (!rewarded && c.gold >= 200) {
             val shaky = inCity(c.id).filter { it.loyalty < 65 }.minByOrNull { it.loyalty }
             if (shaky != null) { reward(c.id, shaky.id); rewarded = true; continue }
+        }
+        if (!promoted && c.gold >= 700) {
+            promoted = true
+            val worthy = inCity(c.id).filter { it.id != fac(f).ruler && it.rank < 3 && it.merit >= RANK_MERIT[it.rank + 1] }.maxByOrNull { it.merit }
+            if (worthy != null && promote(c.id, worthy.id).ok) continue
         }
         val free = freeIn(c.id)
         if (free.isNotEmpty()) {
@@ -84,9 +90,10 @@ private fun Game.frontDistance(f: Int): Map<Int, Int> {
 }
 
 /** 후방의 병력·물자를 전선 쪽으로 보내고, 장수가 없는 도시를 채운다. */
-private fun Game.logistics(f: Int) {
+private fun Game.logistics(f: Int, corpsOnly: Boolean = false) {
     val dist = frontDistance(f)
     for (c in citiesOf(f)) {
+        if (corpsOnly && c.corps == 0) continue
         // 장수 없는 이웃 도시에 한 명 보낸다.
         val emptyNeighbor = World.adj[c.id].map { cities[it] }.firstOrNull { it.owner == f && inCity(it.id).isEmpty() }
         if (emptyNeighbor != null) {
@@ -119,14 +126,26 @@ private fun Game.attackRatio(f: Int): Double {
     return base * when (difficulty) { 0 -> 1.2; 2 -> 0.9; else -> 1.0 }
 }
 
-/** 한 달에 한 번, 가장 만만한 이웃을 친다. 플레이어 도시를 치면 전투가 열릴 수 있다. */
-private fun Game.aiAttack(f: Int) {
+private fun terrainNeed(cityId: Int): Double = when (Lore.terrain[cityId]) {
+    Terrain.PASS -> 1.3
+    Terrain.MOUNTAIN, Terrain.RIVER -> 1.12
+    else -> 1.0
+}
+
+/**
+ * 한 달에 한 번, 가장 만만한 이웃을 친다. 플레이어 도시를 치면 전투가 열릴 수 있다.
+ * corpsOnly 면 공격까지 맡긴 군단 도시에서만 나서고, auto 면 전투를 자동으로 치른다.
+ */
+private fun Game.aiAttack(f: Int, corpsOnly: Boolean = false, auto: Boolean = false) {
     val ratio = attackRatio(f)
     var best: Pair<City, City>? = null
     var bestScore = 0.0
+    val aid = if (fac(f).aidUntil > turn) fac(f).aidTarget else -1
     for (c in citiesOf(f)) {
+        if (corpsOnly && c.corps != 2) continue
         val idle = idleIn(c.id)
         if (idle.isEmpty()) continue
+        val cap = idle.sortedByDescending { it.ldr + it.war }.take(5).sumOf { leadCap(it) }
         for (t in enemyNeighbors(c)) {
             if (!canAttack(f, t.owner)) continue
             if (t.owner >= 0 && turn < graceTurns(t.owner)) continue
@@ -135,10 +154,11 @@ private fun Game.aiAttack(f: Int) {
                 continue
             }
             if (c.training < 55 || c.troops < 5000) continue
-            val send = c.troops * 8 / 10
+            val send = minOf(c.troops * 8 / 10, cap)
             if (c.food < send / 10) continue
-            // 우호도가 높은 세력은 덜 노리고, 낮은 세력은 더 쉽게 친다.
-            val need = t.troops * (1.0 + t.wall / 150.0) * ratio * (0.5 + favor(f, t.owner) / 100.0)
+            // 우호도가 높은 세력은 덜 노리고, 낮은 세력은 더 쉽게 친다. 동맹이 청한 상대는 먼저 친다.
+            val need = t.troops * (1.0 + t.wall / 150.0) * ratio * (0.5 + favor(f, t.owner) / 100.0) *
+                terrainNeed(t.id) * (if (t.owner == aid) 0.7 else 1.0)
             val score = send / need
             if (score > 1.0 && score > bestScore && bestScore < 100.0) { best = c to t; bestScore = score }
         }
@@ -148,7 +168,7 @@ private fun Game.aiAttack(f: Int) {
     val keepHome = if (inCity(from.id).size > idle.size) 0 else 1
     val team = idle.sortedByDescending { it.ldr + it.war }.take(minOf(5, maxOf(1, idle.size - keepHome)))
     val send = if (to.owner < 0 || to.troops <= 0) minOf(from.troops / 2, 5000) else from.troops * 8 / 10
-    launchAttack(from.id, to.id, team.map { it.id }, send)
+    launchAttack(from.id, to.id, team.map { it.id }, send, auto)
 }
 
 private fun Game.aiDiplomacy(f: Int) {
@@ -186,4 +206,14 @@ fun Game.runFaction(f: Int) {
     logistics(f)
     for (c in citiesOf(f)) runCity(c, true)
     aiDiplomacy(f)
+    aiOffers(f)
+}
+
+/** 플레이어가 군단으로 맡긴 도시들을 움직인다. 턴을 넘길 때 컴퓨터 세력보다 먼저 돈다. */
+fun Game.runCorps() {
+    val mine = citiesOf(player).filter { it.corps > 0 }
+    if (mine.isEmpty()) return
+    if (mine.any { it.corps == 2 }) aiAttack(player, corpsOnly = true, auto = true)
+    logistics(player, corpsOnly = true)
+    for (c in citiesOf(player)) if (c.corps > 0) runCity(c, true)
 }

@@ -43,7 +43,16 @@ import androidx.compose.ui.unit.dp
 import dev.cheonha.app.Screen
 import dev.cheonha.app.Sfx
 import dev.cheonha.app.Vm
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.unit.sp
 import dev.cheonha.core.City
+import dev.cheonha.core.Lore
+import dev.cheonha.core.TITLES
+import dev.cheonha.core.Terrain
+import dev.cheonha.core.holdsEmperor
+import dev.cheonha.core.titleOf
 import dev.cheonha.core.Game
 import dev.cheonha.core.World
 import dev.cheonha.core.approxTroopText
@@ -51,7 +60,6 @@ import dev.cheonha.core.foodHarvest
 import dev.cheonha.core.foodUpkeep
 import dev.cheonha.core.goldIncome
 import dev.cheonha.core.graceTurns
-import dev.cheonha.core.toggleDelegate
 import dev.cheonha.core.troopText
 
 @Composable
@@ -59,16 +67,31 @@ fun MainScreen(vm: Vm, tick: Int) {
     vm.observe()
     val g = vm.g
     var category by remember { mutableIntStateOf(-1) }
+    var mode by remember { mutableStateOf(false) }
     if (vm.selected !in g.cities.indices) vm.selected = g.citiesOf(g.player).firstOrNull()?.id ?: 0
     val city = g.cities[vm.selected]
     Column(Modifier.fillMaxSize()) {
         TopBar(vm, g, tick)
-        MapView(vm, g, tick, Modifier.weight(1f).fillMaxWidth())
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            MapView(vm, g, tick, Modifier.fillMaxSize())
+            Legend(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 8.dp))
+        }
         Divider()
-        CityPanel(vm, g, city, tick, onCategory = { vm.sound.play(Sfx.TAP); category = it })
+        CityPanel(vm, g, city, tick, onCategory = { vm.sound.play(Sfx.TAP); category = it }, onMode = { vm.sound.play(Sfx.TAP); mode = true })
     }
     CommandSheet(vm, tick, city.id, category, onClose = { category = -1 })
+    ModeSheet(vm, tick, city.id, mode, onClose = { mode = false })
     ReportSheet(vm, tick)
+}
+
+private val SEASONS = listOf("겨울", "봄", "여름", "가을")
+
+/** 지도에 쓰는 표시를 알려 준다. */
+@Composable
+private fun Legend(modifier: Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        for (t in listOf("□ 관문", "▲ 산지", "≈ 강변", "◆ 황제")) Tx(t, T.label.copy(fontSize = 11.sp), P.sub)
+    }
 }
 
 @Composable
@@ -78,11 +101,15 @@ private fun TopBar(vm: Vm, g: Game, tick: Int) {
     val idle = g.citiesOf(g.player).sumOf { g.idleIn(it.id).size }
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Tx(g.dateText, T.title)
+            Row(verticalAlignment = Alignment.Bottom) {
+                Tx(g.dateText, T.title)
+                Spacer(Modifier.width(8.dp))
+                Tx(SEASONS[(g.month % 12) / 3], T.small, P.sub, Modifier.padding(bottom = 3.dp))
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Dot(factionColor(me.color), 8)
                 Spacer(Modifier.width(6.dp))
-                Tx("${me.name} · 도시 ${g.citiesOf(g.player).size} · 쉬는 장수 $idle", T.label, P.sub)
+                Tx("${TITLES[g.titleOf(g.player)]} ${me.name} · 도시 ${g.citiesOf(g.player).size} · 쉬는 장수 $idle", T.label, P.sub, maxLines = 1)
             }
             val calm = g.graceTurns(g.player) - g.turn
             if (calm > 0) Tx("${calm}개월간 공격받지 않음", T.label, P.sub, maxLines = 1)
@@ -134,12 +161,19 @@ private fun MapView(vm: Vm, g: Game, tick: Int, modifier: Modifier) {
         if (tick < 0) return@Canvas
         size = Offset(this.size.width, this.size.height)
         val r = (5.dp.toPx() * (0.8f + vm.mapZoom * 0.25f))
+        // 세력이 차지한 땅을 옅은 색으로 깐다. 이웃한 같은 세력 도시는 색이 이어져 영토처럼 보인다.
+        val reach = base() * vm.mapZoom * 7.5f
+        for (c in g.cities) if (c.owner >= 0) {
+            drawCircle(factionColor(g.fac(c.owner).color).copy(alpha = if (c.owner == player) 0.2f else 0.12f), reach, toScreen(c.x, c.y))
+        }
         for ((a, b, water) in World.roads) {
             val ca = g.cities[a]
             val cb = g.cities[b]
+            val same = ca.owner >= 0 && ca.owner == cb.owner
             drawLine(
-                if (water) p.water else p.line, toScreen(ca.x, ca.y), toScreen(cb.x, cb.y),
-                strokeWidth = if (water) 2.dp.toPx() else 1.5.dp.toPx(),
+                if (same) factionColor(g.fac(ca.owner).color).copy(alpha = 0.6f) else if (water) p.water else p.line,
+                toScreen(ca.x, ca.y), toScreen(cb.x, cb.y),
+                strokeWidth = if (same) 2.5.dp.toPx() else if (water) 2.dp.toPx() else 1.5.dp.toPx(),
                 pathEffect = if (water) PathEffect.dashPathEffect(floatArrayOf(10f, 8f)) else null,
             )
         }
@@ -158,6 +192,31 @@ private fun MapView(vm: Vm, g: Game, tick: Int, modifier: Modifier) {
                 drawCircle(p.bg, r, o)
                 drawCircle(color, r, o, style = Stroke(1.5.dp.toPx()))
             }
+            when (Lore.terrain[c.id]) {
+                Terrain.PASS -> {
+                    val h = r + 3.dp.toPx()
+                    drawRect(p.sub, Offset(o.x - h, o.y - h), Size(h * 2, h * 2), style = Stroke(1.2.dp.toPx()))
+                }
+                Terrain.MOUNTAIN -> {
+                    val t = 3.5.dp.toPx()
+                    val top = Offset(o.x - r - t, o.y - r - t)
+                    drawPath(Path().apply { moveTo(top.x, top.y - t); lineTo(top.x + t, top.y + t * 0.7f); lineTo(top.x - t, top.y + t * 0.7f); close() }, p.sub)
+                }
+                Terrain.RIVER -> {
+                    val w = 3.dp.toPx()
+                    for (k in 0..1) {
+                        val y = o.y - r - 2.dp.toPx() - k * 3.dp.toPx()
+                        val x = o.x - r - 2 * w - 1.dp.toPx()
+                        drawPath(Path().apply { moveTo(x, y); quadraticTo(x + w / 2, y - w * 0.8f, x + w, y); quadraticTo(x + w * 1.5f, y + w * 0.8f, x + 2 * w, y) }, p.water, style = Stroke(1.2.dp.toPx()))
+                    }
+                }
+                else -> {}
+            }
+            if (c.id == g.emperorCity) {
+                val d = 3.5.dp.toPx()
+                val m = Offset(o.x, o.y - r - d - 2.dp.toPx())
+                drawPath(Path().apply { moveTo(m.x, m.y - d); lineTo(m.x + d, m.y); lineTo(m.x, m.y + d); lineTo(m.x - d, m.y); close() }, p.warn)
+            }
             if (c.id == selected) drawCircle(p.ink, r + 4.dp.toPx(), o, style = Stroke(2.dp.toPx()))
             // 내 도시에 쉬는 장수가 있으면 작은 점으로 알린다.
             if (c.owner == player && g.idleIn(c.id).isNotEmpty()) drawCircle(p.ink, 2.5.dp.toPx(), o + Offset(r + 1.dp.toPx(), -r - 1.dp.toPx()))
@@ -170,7 +229,7 @@ private fun MapView(vm: Vm, g: Game, tick: Int, modifier: Modifier) {
 private fun stateColor(v: Int, p: Palette): Color = when { v < 35 -> p.bad; v < 55 -> p.warn; else -> p.ink }
 
 @Composable
-private fun CityPanel(vm: Vm, g: Game, c: City, tick: Int, onCategory: (Int) -> Unit) {
+private fun CityPanel(vm: Vm, g: Game, c: City, tick: Int, onCategory: (Int) -> Unit, onMode: () -> Unit) {
     vm.observe()
     val p = P
     val mine = c.owner == g.player
@@ -180,28 +239,32 @@ private fun CityPanel(vm: Vm, g: Game, c: City, tick: Int, onCategory: (Int) -> 
             Spacer(Modifier.width(8.dp))
             Tx(c.name, T.title)
             Spacer(Modifier.width(8.dp))
+            val terrain = Lore.terrain[c.id]
+            if (terrain != Terrain.PLAIN) { Tag(terrain.label, p.sub); Spacer(Modifier.width(6.dp)) }
+            if (c.id == g.emperorCity) { Tag("황제", p.warn); Spacer(Modifier.width(6.dp)) }
             val owner = if (c.owner >= 0) g.fac(c.owner).name else "주인 없음"
             val gov = if (c.governor >= 0) " · 태수 ${g.off(c.governor).name}" else ""
             Tx(if (mine) "태수 ${if (c.governor >= 0) g.off(c.governor).name else "없음"}" else owner + gov, T.small, p.sub, Modifier.weight(1f), maxLines = 1)
             if (mine) {
-                Tx("내정 위임", T.label, p.sub)
-                Spacer(Modifier.width(6.dp))
-                Toggle(c.delegate) { g.toggleDelegate(c.id); vm.sound.play(Sfx.TAP); vm.bump() }
+                Tx(
+                    MODES[modeOf(c)].first + " ›", T.small, if (modeOf(c) == 0) p.sub else p.ink,
+                    Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, p.line, RoundedCornerShape(8.dp)).clickable(onClick = onMode).padding(horizontal = 10.dp, vertical = 6.dp),
+                )
             }
         }
         Spacer(Modifier.height(10.dp))
         if (mine || g.visible(c)) {
             Row(Modifier.fillMaxWidth()) {
                 Stat("병력", troopText(c.troops), Modifier.weight(1f))
-                Stat("훈련", "${c.training}", Modifier.weight(1f), if (c.training < 40) p.warn else p.ink)
-                Stat("사기", "${c.spirit}", Modifier.weight(1f), stateColor(c.spirit, p))
-                Stat("성벽", "${c.wall}", Modifier.weight(1f))
+                Stat("훈련", "${c.training}", Modifier.weight(1f), if (c.training < 40) p.warn else p.ink, meter = c.training / 100f)
+                Stat("사기", "${c.spirit}", Modifier.weight(1f), stateColor(c.spirit, p), meter = c.spirit / 100f)
+                Stat("성벽", "${c.wall}", Modifier.weight(1f), meter = c.wall / 100f)
             }
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth()) {
                 Stat("인구", troopText(c.pop), Modifier.weight(1f))
-                Stat("민심", "${c.morale}", Modifier.weight(1f), stateColor(c.morale, p))
-                Stat("치안", "${c.order}", Modifier.weight(1f), stateColor(c.order, p))
+                Stat("민심", "${c.morale}", Modifier.weight(1f), stateColor(c.morale, p), meter = c.morale / 100f)
+                Stat("치안", "${c.order}", Modifier.weight(1f), stateColor(c.order, p), meter = c.order / 100f)
                 Stat("농업·상업", "${c.agri}·${c.comm}", Modifier.weight(1f))
             }
             Spacer(Modifier.height(8.dp))
@@ -219,6 +282,7 @@ private fun CityPanel(vm: Vm, g: Game, c: City, tick: Int, onCategory: (Int) -> 
             }
             Spacer(Modifier.height(6.dp))
             val note = when {
+                Lore.terrain[c.id] != Terrain.PLAIN && c.owner >= 0 && g.canAttack(g.player, c.owner) -> "${Lore.terrain[c.id].label}입니다. ${Lore.terrain[c.id].desc}."
                 c.owner < 0 -> "빈 땅입니다. 이웃한 내 도시에서 출진하면 바로 차지합니다."
                 g.allied(g.player, c.owner) -> "동맹 세력의 도시입니다."
                 g.truced(g.player, c.owner) -> "정전 중인 세력의 도시입니다."
@@ -230,7 +294,8 @@ private fun CityPanel(vm: Vm, g: Game, c: City, tick: Int, onCategory: (Int) -> 
         if (mine) {
             val idle = g.idleIn(c.id).size
             val all = g.inCity(c.id).size
-            Tx("장수 ${all}명 중 ${idle}명이 쉬고 있습니다", T.label, if (idle > 0) p.ink else p.sub)
+            val held = g.officers.count { it.status == dev.cheonha.core.Status.CAPTIVE && it.captor == g.player && it.city == c.id }
+            Tx("장수 ${all}명 중 ${idle}명이 쉬고 있습니다" + if (held > 0) " · 포로 ${held}명" else "", T.label, if (idle > 0) p.ink else p.sub)
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for ((i, name) in listOf("내정", "군사", "인사", "외교", "계략").withIndex()) {
@@ -248,6 +313,46 @@ private fun CityPanel(vm: Vm, g: Game, c: City, tick: Int, onCategory: (Int) -> 
         }
         Spacer(Modifier.height(10.dp))
         Btn("턴 종료", Modifier.fillMaxWidth(), primary = true) { vm.endTurn() }
+    }
+}
+
+/** 도시를 누가 움직일지. 직접, 내정 위임, 군단(수비), 군단(공격) 순서다. */
+private val MODES = listOf(
+    "직접" to "모든 명령을 직접 내립니다.",
+    "내정 위임" to "개간, 상업, 치안 같은 내정을 태수가 알아서 합니다. 군사와 인사는 직접 합니다.",
+    "군단 · 수비" to "내정에 더해 징병, 훈련, 전선으로 보내는 수송까지 맡깁니다. 먼저 공격하지는 않습니다.",
+    "군단 · 공격" to "수비에 더해, 이길 만한 이웃 도시를 스스로 공격합니다. 그 전투는 자동으로 치릅니다.",
+)
+
+private fun modeOf(c: City): Int = if (c.corps > 0) c.corps + 1 else if (c.delegate) 1 else 0
+
+private fun setMode(c: City, m: Int) { c.delegate = m == 1; c.corps = (m - 1).coerceAtLeast(0) }
+
+@Composable
+private fun Tag(text: String, color: Color) {
+    Tx(text, T.label, color, Modifier.clip(RoundedCornerShape(6.dp)).border(1.dp, color.copy(alpha = 0.5f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 1.dp), maxLines = 1)
+}
+
+@Composable
+private fun ModeSheet(vm: Vm, tick: Int, cityId: Int, visible: Boolean, onClose: () -> Unit) {
+    vm.observe()
+    val g = vm.g
+    Sheet(visible, onClose = onClose, title = "${g.cities[cityId].name} 맡기기") {
+        vm.observe()
+        val c = vm.g.cities[cityId]
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
+            for ((i, m) in MODES.withIndex()) {
+                PickRow(m.first, m.second, selected = modeOf(c) == i) { setMode(c, i); vm.sound.play(Sfx.TAP); vm.autosave(); vm.bump() }
+            }
+            Tx("맡긴 도시는 턴을 넘길 때 움직입니다. 그 달에 직접 명령한 장수는 건드리지 않습니다.", T.label, P.sub, Modifier.padding(top = 6.dp, bottom = 12.dp, start = 4.dp))
+            val rear = vm.g.citiesOf(vm.g.player).filter { x -> World.adj[x.id].all { vm.g.cities[it].owner == vm.g.player } }
+            Btn("적과 닿지 않은 도시 ${rear.size}곳에도 적용", Modifier.fillMaxWidth(), enabled = rear.isNotEmpty()) {
+                val m = modeOf(c)
+                for (x in rear) setMode(x, m)
+                vm.say("적과 닿지 않은 도시 ${rear.size}곳을 '${MODES[m].first}'로 맞췄습니다.")
+                vm.autosave(); vm.bump(); onClose()
+            }
+        }
     }
 }
 

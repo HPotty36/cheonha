@@ -11,11 +11,11 @@
 No portraits, no ornament. Text and color only, built for one-handed play in portrait.
 
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3E8E41?style=flat-square&logo=android&logoColor=white)](#install)
-[![Version](https://img.shields.io/badge/version-0.1.1-1B1B1B?style=flat-square)](../../releases)
+[![Version](https://img.shields.io/badge/version-0.2.0-1B1B1B?style=flat-square)](../../releases)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](build.gradle.kts)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-UI-2F5DA8?style=flat-square&logo=jetpackcompose&logoColor=white)](app/build.gradle.kts)
-[![Offline](https://img.shields.io/badge/network-none-75726B?style=flat-square)](app/src/main/AndroidManifest.xml)
-[![Tests](https://img.shields.io/badge/core%20tests-17-C8372D?style=flat-square)](core/src/test/kotlin/dev/cheonha/core/CoreTest.kt)
+[![In-app update](https://img.shields.io/badge/update-in--app-75726B?style=flat-square)](app/src/main/kotlin/dev/cheonha/app/update/Updater.kt)
+[![Tests](https://img.shields.io/badge/core%20tests-25-C8372D?style=flat-square)](core/src/test/kotlin/dev/cheonha/core/CoreTest.kt)
 
 [**Download**](../../releases) · [Features](#features) · [Rules](#rules) · [Layout](#layout) · [Build](#build) · [한국어](README.md)
 
@@ -32,9 +32,10 @@ No portraits, no ornament. Text and color only, built for one-handed play in por
 
 ## Install
 
-Download `cheonha-0.1.1.apk` from [Releases](../../releases). Android 8.0 or later.
+Download the APK from [Releases](../../releases/latest). Android 8.0 or later.
 
-- The app requests no network permission. Everything runs on the device.
+- After the first install the app updates itself. A new version shows up on the title screen, and the downloaded file is installed only if it matches the SHA-256 listed on the release.
+- The network is used only to check for and download updates. The game runs on the device and sends nothing out.
 - Saves live inside the app and are removed when you uninstall it.
 - Portrait only. Light and dark themes follow the system setting.
 
@@ -60,11 +61,18 @@ Each officer does one thing per month. Pick a category, an order, then an office
 |---|---|
 | Domestic | Farming, commerce, order, walls, relief |
 | Military | Draft, train, move and transport, attack |
-| Personnel | Search, recruit, reward, appoint governor |
-| Diplomacy | Alliance, truce, tribute |
+| Personnel | Search, recruit, reward, appoint governor, grant rank, persuade captive |
+| Diplomacy | Alliance, truce, tribute, request aid, demand surrender, break alliance |
 | Schemes | Rumor, sow discord, scout |
 
-Turn on **delegate** for a city and its idle officers handle domestic work at the end of the turn, so a larger realm does not mean more taps.
+Each city can be run by you or handed off, so a larger realm does not mean more taps.
+
+| Mode | What it does |
+|---|---|
+| Direct | You give every command. |
+| Delegate | The governor handles farming, commerce, and order. |
+| Corps, defend | Also drafts, trains, and ships troops and supplies toward the front. |
+| Corps, attack | Also attacks neighbors it expects to beat. Those battles are auto-resolved. |
 
 ### Battle
 You choose one command per round, for up to 12 rounds. If the walls still stand after that, the attack fails.
@@ -75,10 +83,30 @@ You choose one command per round, for up to 12 rounds. If the walls still stand 
 - **Siege** wears down the walls, which otherwise reduce the damage defenders take.
 - The enemy commander's style is shown so you can guess the next move.
 
-Captured officers can be recruited, released, or executed. Battles can be auto-resolved from settings.
+Terrain favors the defender. Passes cut defender losses sharply, charges work poorly in mountains, and attackers without the naval skill fight below strength on rivers. Each officer can lead only so many troops, so a large army needs high leadership or rank. Battles can be auto-resolved from settings.
+
+### Captives
+You can ask a captured officer to join, but a refusal does not set them free. Jailing, releasing, and executing are separate choices.
+
+- **Jail** lets you ask again each month. The longer they are held, the more they waver. Some escape.
+- **Ransom** returns a captive to their faction for gold. You can also pay to get your own officers back.
+- **Exchange** trades a captive you hold for one of yours held by the same faction.
+- Captives held in a city go free when that city falls.
 
 ### 196 officers
-Each has five stats (leadership, war, intellect, politics, charm) and one skill. Stats were assigned for this game from the historical record and the novel. Officers appear when they come of age and die when their time comes. When a ruler dies an heir takes over. After the historical cast is gone, factions that run short of officers receive a few unnamed newcomers each year so the game can continue.
+Each has five stats (leadership, war, intellect, politics, charm) and one skill. Stats grow a little with the work an officer does, and merit accumulates. Stats were assigned for this game from the historical record and the novel. Officers appear when they come of age and die when their time comes. When a ruler dies an heir takes over. After the historical cast is gone, factions that run short of officers receive a few unnamed newcomers each year so the game can continue.
+
+### Bonds
+Sworn brothers such as Liu Bei, Guan Yu, and Zhang Fei, and members of the same family, are bound to each other. An officer bound to their ruler cannot be poached or turned, and a bound captive will not join until their lord does. Bound officers fight slightly better together. Steadfast officers such as Zhao Yun lose loyalty slowly, and ambitious ones such as Lü Bu lose it fast.
+
+### Ranks and the emperor
+As a realm grows its ruler rises from prefect to inspector, governor, duke, king, and emperor. Officers with enough merit can be made colonel, commandant, general, or grand general, which raises the troops they lead and their loyalty. The number of posts depends on the ruler's title. Holding the emperor's city (Luoyang in 190, Xuchang later) helps recruitment and diplomacy a little and adds two posts.
+
+### Diplomacy
+You can ask an ally to attack a faction of your choice, and demand surrender from a neighbor you outweigh four to one. Computer factions send envoys too: an alliance when a larger power threatens them, or a truce with gold when they are losing. Breaking an alliance costs you trust with everyone.
+
+### Chronicle and ending
+Cities won and lost, alliances, titles, and fallen factions are recorded in a chronicle. When the game ends, one screen shows the final map, time taken, battle record, the five most meritorious officers, and the chronicle.
 
 ### Also
 - **Autosave** at the end of every turn and when you leave the app, plus three manual slots.
@@ -109,10 +137,14 @@ core/   Game rules in plain Kotlin, no Android dependency
   World.kt         42 cities, roads, 3 scenarios
   OfficerData.kt   196 officers
   Commands.kt      Domestic, military, personnel, diplomacy, and scheme orders
-  Battle.kt        Battles, captives, faction collapse and succession
-  Ai.kt            Computer factions and delegated cities
+  Battle.kt        Battles, faction collapse and succession
+  Captives.kt      Captives: jail, persuade, ransom, exchange
+  Realm.kt         Bonds, terrain, titles and ranks, growth, chronicle
+  Diplomacy.kt     Aid, surrender, breaking alliances, offers from computer factions
+  Ai.kt            Computer factions, delegated cities, corps
   Turn.kt          End of turn, monthly settlement, events
 app/    Screens in Jetpack Compose
+  update/          In-app update (release check, hash check, install)
 tools/  Audio synthesis and README image generation
 ```
 
@@ -137,4 +169,4 @@ The two music tracks and seven sound effects are not recordings. `tools/synth_au
 
 - People, places, and events come from the *Records of the Three Kingdoms* and the novel *Romance of the Three Kingdoms*. All stats and in-game text were written for this project.
 - The typeface is [Pretendard](https://github.com/orioncactus/pretendard) (SIL Open Font License).
-- This is a private personal project.
+- This is a personal project. The code is public for reference.

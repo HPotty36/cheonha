@@ -63,6 +63,8 @@ private class Side(val g: Game, val b: Battle, val atk: Boolean) {
     val war: Int get() = officers.maxOfOrNull { it.war } ?: 30
     val int: Int get() = officers.maxOfOrNull { it.int } ?: 30
     fun has(s: Skill): Boolean = officers.any { it.skill == s }
+    /** 의형제나 한집안이 함께 싸우면 더 강하다. */
+    val kin: Boolean get() { val o = officers; return o.any { a -> o.any { b -> Lore.bonded(a.name, b.name) } } }
     val champion: Officer? get() = officers.maxByOrNull { it.war + if (it.skill == Skill.DUELIST) 5 else 0 }
     val name: String get() = if (atk) "공격군" else "수비군"
 }
@@ -129,7 +131,7 @@ private fun Game.aiPick(b: Battle, atk: Boolean): BCmd {
 }
 
 /** 공격 준비가 맞는지 확인하고 전투를 만든다. 빈 도시면 바로 차지한다. */
-fun Game.launchAttack(fromId: Int, targetId: Int, offIds: List<Int>, troops: Int): Outcome {
+fun Game.launchAttack(fromId: Int, targetId: Int, offIds: List<Int>, troops: Int, auto: Boolean = false): Outcome {
     val from = cities[fromId]
     val to = cities[targetId]
     if (!World.adjacent(fromId, targetId) || to.owner == from.owner) return Outcome(false, "이웃한 다른 세력의 도시만 공격할 수 있습니다.")
@@ -140,7 +142,8 @@ fun Game.launchAttack(fromId: Int, targetId: Int, offIds: List<Int>, troops: Int
         if (o == null || o.status != Status.ACTIVE || o.city != fromId || o.acted) return Outcome(false, "움직일 수 없는 장수가 있습니다.")
         o
     }
-    val t = troops.clamp(0, from.troops)
+    // 장수마다 이끌 수 있는 병력에 한도가 있다.
+    val t = minOf(troops.clamp(0, from.troops), team.sumOf { leadCap(it) })
     if (t < 1000) return Outcome(false, "병력이 1,000명은 있어야 출진할 수 있습니다.")
     val foodCost = t / 20
     if (from.food < foodCost) return Outcome(false, "군량이 부족합니다. %,d 필요합니다.".format(foodCost))
@@ -164,7 +167,7 @@ fun Game.launchAttack(fromId: Int, targetId: Int, offIds: List<Int>, troops: Int
         return Outcome(true, "${to.name.j("을", "를")} 차지했습니다.")
     }
     val playerIn = b.atkFaction == player || b.defFaction == player
-    if (playerIn && !skipBattles) {
+    if (playerIn && !skipBattles && !auto) {
         battle = b
         return Outcome(true, "${to.name} 전투가 시작됩니다.")
     }
@@ -195,6 +198,14 @@ private fun Game.damage(me: Side, foe: Side, mine: BCmd, theirs: BCmd, wall: Int
     if (mine == BCmd.CHARGE && me.has(Skill.CAVALRY)) d *= 1.12
     if (mine == BCmd.SHOOT && me.has(Skill.ARCHER)) d *= 1.12
     if (me.b.water && me.has(Skill.NAVAL)) d *= 1.12
+    if (me.kin) d *= 1.08
+    // 지형은 지키는 쪽 편이다.
+    if (!foe.atk) when (Lore.terrain[me.b.target]) {
+        Terrain.PASS -> d *= 0.8
+        Terrain.MOUNTAIN -> d *= if (mine == BCmd.CHARGE) 0.76 else 0.9
+        Terrain.RIVER -> if (!me.has(Skill.NAVAL)) d *= 0.85
+        else -> {}
+    }
     d *= taken(theirs, mine, foe.has(Skill.IRONWALL))
     // 성벽은 수비 측만 지켜 준다.
     if (!foe.atk && wall > 0) d *= (1.0 - wall / 220.0) * (if (mine == BCmd.CHARGE) 0.85 else 1.0)
@@ -211,6 +222,7 @@ private fun Game.runPloy(b: Battle, me: Side, foe: Side) {
         b.lines.add("${me.name}의 계략이 간파당했습니다.")
         return
     }
+    me.officers.maxByOrNull { it.int }?.let { gain(it, STAT_INT, 4, 3) }
     when (rnd(3)) {
         0 -> {
             val d = foe.troops * 12 / 100
@@ -248,6 +260,7 @@ private fun Game.runDuel(b: Battle, challenger: Side, other: Side, pick: Int, an
     val loseSide = if (aWins) other else challenger
     winSide.morale += 8
     loseSide.morale -= 15
+    gain(winner, STAT_WAR, 8, 8)
     loseSide.ids.remove(loser.id)
     if (chance(50)) {
         b.captured.add(loser.id)
@@ -353,6 +366,7 @@ private fun Game.medic(ids: List<Int>, lost: Int): Int =
 fun Game.checkFaction(f: Int) {
     if (f < 0 || !fac(f).alive || citiesOf(f).isNotEmpty()) return
     fac(f).alive = false
+    record("${fac(f).name} 세력이 멸망하다")
     for (o in officers) {
         if (o.faction == f && (o.status == Status.ACTIVE || o.status == Status.CAPTIVE)) {
             if (o.status == Status.ACTIVE) { o.status = Status.FREE; o.found = true }
@@ -366,7 +380,10 @@ fun Game.checkFaction(f: Int) {
 }
 
 fun Game.checkVictory() {
-    if (over == 0 && cities.all { it.owner == player }) over = 1
+    if (over == 0 && cities.all { it.owner == player }) {
+        over = 1
+        record("${fac(player).name.j("이", "가")} 천하를 통일하다")
+    }
 }
 
 /** 군주가 사라졌을 때 뒤를 이을 사람을 세운다. 없으면 세력이 흩어진다. */
@@ -375,7 +392,7 @@ fun Game.succeed(f: Int) {
     if (!fa.alive) return
     val old = off(fa.ruler)
     val heir = officersOf(f).filter { it.id != old.id }.maxByOrNull {
-        (if (it.name[0] == old.name[0]) 60 else 0) + it.cha + it.pol / 2 + it.ldr / 2 + it.loyalty / 2
+        (if (Lore.bonded(it.name, old.name)) 90 else 0) + (if (it.name[0] == old.name[0]) 60 else 0) + it.cha + it.pol / 2 + it.ldr / 2 + it.loyalty / 2
     }
     if (heir == null) {
         for (c in citiesOf(f)) { c.owner = -1; c.governor = -1; c.troops = c.troops / 2 }
@@ -387,7 +404,9 @@ fun Game.succeed(f: Int) {
     fa.name = heir.name
     heir.loyalty = 100
     for (c in citiesOf(f)) pickGovernor(c)
+    heir.rank = 0
     log("${old.name}의 뒤를 ${heir.name.j("이", "가")} 이었습니다.", 2)
+    record("${old.name}의 뒤를 ${heir.name.j("이", "가")} 잇다")
 }
 
 private fun Game.fleeOrCapture(o: Officer, lost: City, winner: Int) {
@@ -417,6 +436,12 @@ fun Game.finishBattle(b: Battle) {
     val involvesPlayer = b.atkFaction == player || b.defFaction == player
     val atkName = fac(b.atkFaction).name
     val defName = if (oldOwner >= 0) fac(oldOwner).name else "주인 없는 땅"
+    val atkWon = b.result == 1
+    if (b.startDef > 0) {
+        for (id in b.atkOfficers) { val o = off(id); gain(o, STAT_LDR, 3, if (atkWon) 12 else 4); gain(o, STAT_WAR, 3, 0) }
+        for (id in b.defOfficers) { val o = off(id); gain(o, STAT_LDR, 3, if (atkWon) 4 else 12); gain(o, STAT_WAR, 3, 0) }
+        if (involvesPlayer) bump(if ((b.atkFaction == player) == atkWon) "battlesWon" else "battlesLost")
+    }
 
     if (b.result == 1) {
         if (oldOwner >= 0) {
@@ -442,7 +467,15 @@ fun Game.finishBattle(b: Battle) {
         to.gold /= 2
         to.food /= 2
         to.delegate = false
+        to.corps = 0
         to.scoutedUntil = 0
+        captivesOnCapture(to)
+        if (b.atkFaction == player) { bump("citiesTaken"); record("${atkName.j("이", "가")} ${to.name.j("을", "를")} 차지하다") }
+        else if (oldOwner == player) { bump("citiesLost"); record("${to.name.j("을", "를")} ${atkName}에게 빼앗기다") }
+        if (to.id == emperorCity) {
+            log("${atkName.j("이", "가")} 황제를 손에 넣었습니다.", 2, to.id)
+            record("${atkName.j("이", "가")} 황제를 모시다")
+        }
         for (id in b.atkOfficers) off(id).city = to.id
         pickGovernor(from)
         pickGovernor(to)
@@ -484,80 +517,4 @@ fun Game.finishBattle(b: Battle) {
     settleCaptives()
     if (battle === b) battle = null
     checkVictory()
-}
-
-/** 컴퓨터가 잡은 포로는 바로 처리하고, 플레이어가 잡은 포로는 고를 수 있게 모아 둔다. */
-fun Game.settleCaptives() {
-    for (o in officers) {
-        if (o.status != Status.CAPTIVE || o.id in pendingCaptives) continue
-        if (o.captor == player) { pendingCaptives.add(o.id); continue }
-        val captorRuler = off(fac(o.captor).ruler)
-        val wasPlayers = o.faction == player
-        val captorName = fac(o.captor).name
-        val rulerPride = if (o.wasRuler) 30 else 0
-        if (fac(o.captor).alive && chance((35 + (captorRuler.cha - 60) / 2 + (70 - o.loyalty) / 2 - rulerPride).clamp(3, 85))) {
-            joinCaptor(o)
-            if (wasPlayers) log("${o.name.j("이", "가")} 사로잡힌 뒤 ${captorName}에게 넘어갔습니다.", 2)
-        } else {
-            releaseCaptive(o)
-            if (wasPlayers) log("사로잡혔던 ${o.name.j("이", "가")} 풀려나 돌아왔습니다.", 1)
-        }
-    }
-}
-
-private fun Game.joinCaptor(o: Officer) {
-    o.status = Status.ACTIVE
-    o.faction = o.captor
-    o.loyalty = 55 + rnd(15)
-    o.acted = true
-    if (cities[o.city].owner != o.faction) o.city = citiesOf(o.faction).firstOrNull()?.id ?: o.city
-    o.captor = -1
-    o.wasRuler = false
-    pickGovernor(cities[o.city])
-}
-
-private fun Game.releaseCaptive(o: Officer) {
-    val home = if (o.faction >= 0 && fac(o.faction).alive) citiesOf(o.faction).minByOrNull {
-        val c = cities[o.city]; (it.x - c.x) * (it.x - c.x) + (it.y - c.y) * (it.y - c.y)
-    } else null
-    if (home != null) {
-        o.status = Status.ACTIVE
-        o.city = home.id
-    } else {
-        o.status = Status.FREE
-        o.faction = -1
-        o.found = true
-    }
-    o.captor = -1
-    o.wasRuler = false
-    if (o.status == Status.ACTIVE) pickGovernor(cities[o.city])
-}
-
-/** 플레이어의 포로 처리. action: 0 등용, 1 석방, 2 처단 */
-fun Game.handleCaptive(id: Int, action: Int): Outcome {
-    val o = officers[id]
-    if (o.status != Status.CAPTIVE || o.captor != player) { pendingCaptives.remove(id); return Outcome(false, "포로가 아닙니다.") }
-    pendingCaptives.remove(id)
-    when (action) {
-        0 -> {
-            val rulerCha = off(fac(player).ruler).cha
-            val ch = (40 + (rulerCha - 60) / 2 + (75 - o.loyalty) / 2 - if (o.wasRuler) 40 else 0).clamp(3, 90)
-            return if (chance(ch)) { joinCaptor(o); Outcome(true, "${o.name.j("이", "가")} 우리 편이 되었습니다.") }
-            else { releaseCaptive(o); Outcome(true, "${o.name.j("이", "가")} 거절해 풀어 주었습니다.") }
-        }
-        1 -> {
-            val f = o.faction
-            releaseCaptive(o)
-            if (f >= 0 && f != player) addFavor(player, f, 8)
-            return Outcome(true, "${o.name.j("을", "를")} 풀어 주었습니다.")
-        }
-        else -> {
-            val f = o.faction
-            o.status = Status.DEAD
-            o.captor = -1
-            for (x in officersOf(player)) if (x.id != fac(player).ruler) x.loyalty = (x.loyalty - 2).clamp(0, 100)
-            if (f >= 0 && f != player && fac(f).alive) addFavor(player, f, -20)
-            return Outcome(true, "${o.name.j("을", "를")} 처단했습니다. 장수들이 술렁입니다.")
-        }
-    }
 }

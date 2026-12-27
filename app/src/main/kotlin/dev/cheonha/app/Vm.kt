@@ -24,7 +24,7 @@ import dev.cheonha.core.handleCaptive
 import dev.cheonha.core.resolving
 import java.io.File
 
-enum class Screen { TITLE, NEW_GAME, LOAD, MAIN, OFFICERS, FACTIONS, SETTINGS }
+enum class Screen { TITLE, NEW_GAME, LOAD, MAIN, OFFICERS, FACTIONS, SETTINGS, CHRONICLE }
 
 enum class Sfx(val res: Int, val volume: Float) {
     TAP(R.raw.sfx_tap, 0.5f), OK(R.raw.sfx_ok, 0.7f), FAIL(R.raw.sfx_fail, 0.7f), TURN(R.raw.sfx_turn, 0.8f),
@@ -98,6 +98,8 @@ class Vm(app: Application) : AndroidViewModel(app) {
 
     val g: Game get() = game!!
 
+    val updater get() = getApplication<CheonhaApp>().updater
+
     fun bump() { tick++ }
 
     /** 화면 함수 맨 위에서 부르면 게임 상태가 바뀔 때마다 그 화면이 다시 그려진다. */
@@ -116,6 +118,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
         say(r.msg, r.ok)
         if (g.battle != null) sound.music(2)
         if (g.over == 1) sound.play(Sfx.WIN)
+        if (g.battle == null) autosave()
         bump()
         return r.ok
     }

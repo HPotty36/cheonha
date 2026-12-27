@@ -5,7 +5,10 @@ package dev.cheonha.core
 fun Game.endTurn() {
     if (over != 0 || battle != null || aiCursor >= 0) return
     report.clear()
-    for (c in citiesOf(player)) if (c.delegate) runCity(c, false)
+    offers.clear()
+    runCorps()
+    for (c in citiesOf(player)) if (c.delegate && c.corps == 0) runCity(c, false)
+    if (over != 0) return
     aiCursor = 0
     advance()
 }
@@ -90,13 +93,17 @@ private fun Game.officerMonth(o: Officer) {
     if (o.status != Status.ACTIVE) return
     val fa = fac(o.faction)
     if (fa.ruler == o.id) { o.loyalty = 100; return }
-    if (chance(15)) o.loyalty = (o.loyalty - 1 - rnd(2)).clamp(0, 100)
+    if (devoted(o)) { o.loyalty = maxOf(o.loyalty, 95); return }
+    // 의리가 굳은 사람은 천천히, 야심이 큰 사람은 빨리 마음이 뜬다. 관직은 마음을 붙든다.
+    val drift = (if (Lore.isSteadfast(o.name)) 5 else if (Lore.isFickle(o.name)) 30 else 15) - o.rank * 2
+    if (chance(drift)) o.loyalty = (o.loyalty - 1 - rnd(2)).clamp(0, 100)
     if (o.loyalty < 35 && chance(10)) {
         val c = cities[o.city]
         o.status = Status.FREE
         o.found = true
         if (o.faction == player) log("${o.name.j("이", "가")} 우리를 떠났습니다.", 2, c.id)
         o.faction = -1
+        o.rank = 0
         pickGovernor(c)
     }
 }
@@ -174,6 +181,9 @@ fun Game.monthEnd() {
     if (month > 12) { month = 1; year++; newYear(); newcomers() }
     for (f in factions) checkFaction(f.id)
     settleCaptives()
+    captivesMonth()
+    updateTitles()
+    bump("turns")
     checkVictory()
     // 플레이어 군주가 죽고 후계가 없으면 끝난다.
     if (!fac(player).alive) over = 2

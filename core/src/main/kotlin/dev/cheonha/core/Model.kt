@@ -39,12 +39,12 @@ class Officer(
     val name: String,
     val birth: Int,
     val death: Int,
-    val ldr: Int,
-    val war: Int,
-    val int: Int,
-    val pol: Int,
-    val cha: Int,
-    val skill: Skill,
+    var ldr: Int,
+    var war: Int,
+    var int: Int,
+    var pol: Int,
+    var cha: Int,
+    var skill: Skill,
     val home: Int,
     var faction: Int = -1,
     var city: Int = -1,
@@ -55,6 +55,17 @@ class Officer(
     var captor: Int = -1,
     /** 사로잡힐 때 군주였는지. 풀려나거나 등용되면 지운다. */
     var wasRuler: Boolean = false,
+    /** 관직. 0 없음 ~ 4 대장군 */
+    var rank: Int = 0,
+    /** 능력치별로 쌓인 경험. 통솔·무력·지력·정치·매력 순 */
+    val xp: MutableList<Int> = mutableListOf(0, 0, 0, 0, 0),
+    /** 지금까지 오른 능력치 합 */
+    var grown: Int = 0,
+    /** 공적. 관직을 받을 자격이 되고, 통일하면 공신 순위가 된다. */
+    var merit: Int = 0,
+    /** 사로잡힌 달, 마지막으로 등용을 권한 달 */
+    var jailedTurn: Int = -1,
+    var askedTurn: Int = -1,
 ) {
     val total: Int get() = ldr + war + int + pol + cha
 }
@@ -82,6 +93,8 @@ class City(
     var food: Int = 0,
     var governor: Int = -1,
     var delegate: Boolean = false,
+    /** 군단 위임. 0 없음, 1 내정과 군사를 맡기고 지키게 함, 2 공격까지 맡김 */
+    var corps: Int = 0,
     var scoutedUntil: Int = 0,
 )
 
@@ -96,7 +109,15 @@ class Faction(
     val ally: MutableMap<Int, Int> = mutableMapOf(),
     val truce: MutableMap<Int, Int> = mutableMapOf(),
     val favor: MutableMap<Int, Int> = mutableMapOf(),
+    var title: Int = 0,
+    /** 동맹의 부탁으로 치기로 한 세력과 그 기한 */
+    var aidTarget: Int = -1,
+    var aidUntil: Int = 0,
 )
+
+/** 다른 세력이 보내온 제안. kind: 0 동맹, 1 정전(금을 얹어 줌) */
+@Serializable
+class Offer(val from: Int, val kind: Int, val gold: Int = 0)
 
 /** level: 0 일반, 1 주의, 2 중요 */
 @Serializable
@@ -121,6 +142,12 @@ class Game(
     var over: Int = 0,
     var skipBattles: Boolean = false,
     val pendingCaptives: MutableList<Int> = mutableListOf(),
+    /** 황제가 머무는 도시. 그 도시의 주인이 황제를 모신다. */
+    var emperorCity: Int = -1,
+    val chronicle: MutableList<Chron> = mutableListOf(),
+    val offers: MutableList<Offer> = mutableListOf(),
+    val stats: MutableMap<String, Int> = mutableMapOf(),
+    val startYear: Int = 0,
     val version: Int = 1,
 ) {
     fun next(): Long {

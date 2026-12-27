@@ -66,6 +66,7 @@ fun Game.develop(cityId: Int, offId: Int, kind: Dev): Outcome {
     c.gold -= kind.gold
     c.food -= kind.food
     o.acted = true
+    gain(o, when (kind) { Dev.AGRI, Dev.COMM -> STAT_POL; Dev.ORDER -> STAT_WAR; Dev.WALL -> STAT_LDR; Dev.RELIEF -> STAT_CHA }, 4)
     val what = when (kind) { Dev.AGRI -> "농업"; Dev.COMM -> "상업"; Dev.ORDER -> "치안"; Dev.WALL -> "성벽"; Dev.RELIEF -> "민심" }
     return done("${o.name}: ${c.name} $what $before → $after")
 }
@@ -83,6 +84,7 @@ fun Game.draft(cityId: Int, offId: Int): Outcome {
     c.troops += n
     c.morale = (c.morale - 3 - n / 1500).clamp(0, 100)
     o.acted = true
+    gain(o, STAT_CHA, 4)
     return done("${o.name}: ${c.name}에서 ${troopText(n)}명을 모았습니다. 병력 ${troopText(c.troops)}")
 }
 
@@ -94,6 +96,7 @@ fun Game.train(cityId: Int, offId: Int): Outcome {
     c.training = (c.training + trainGain(o) + rnd(3)).clamp(0, 100)
     c.spirit = (c.spirit + 4).clamp(0, 100)
     o.acted = true
+    gain(o, STAT_LDR, 4)
     return done("${o.name}: ${c.name} 훈련도 $before → ${c.training}")
 }
 
@@ -129,6 +132,7 @@ fun Game.search(cityId: Int, offId: Int): Outcome {
     val c = cities[cityId]
     val o = actor(cityId, offId) ?: return fail("이 장수는 지금 움직일 수 없습니다.")
     o.acted = true
+    gain(o, STAT_CHA, 3)
     val hidden = hiddenIn(cityId)
     if (hidden.isNotEmpty() && chance(35 + o.cha / 3 + o.int / 5)) {
         val t = hidden[rnd(hidden.size)]
@@ -146,11 +150,16 @@ fun Game.search(cityId: Int, offId: Int): Outcome {
 fun Game.recruitChance(o: Officer, t: Officer): Int {
     val bonus = if (o.skill == Skill.VIRTUE || o.skill == Skill.ORATOR) 15 else 0
     val rulerCha = off(fac(o.faction).ruler).cha
-    return if (t.status == Status.FREE || t.status == Status.CAPTIVE) {
-        (45 + (o.cha - 60) * 8 / 10 + (rulerCha - 70) * 3 / 10 + bonus).clamp(10, 95)
-    } else {
-        ((75 - t.loyalty) * 12 / 10 + (o.cha - 60) * 4 / 10 + bonus).clamp(0, 80)
+    val court = if (holdsEmperor(o.faction)) 8 else 0
+    if (t.status == Status.FREE || t.status == Status.CAPTIVE) {
+        return (45 + (o.cha - 60) * 8 / 10 + (rulerCha - 70) * 3 / 10 + bonus + court).clamp(10, 95)
     }
+    // 주군과 의형제이거나 한집안인 사람은 넘어오지 않는다.
+    if (devoted(t)) return 0
+    var ch = (75 - t.loyalty) * 12 / 10 + (o.cha - 60) * 4 / 10 + bonus + court - t.rank * 5
+    if (Lore.isSteadfast(t.name)) ch /= 2
+    if (Lore.isFickle(t.name)) ch = ch * 3 / 2 + 5
+    return ch.clamp(0, 80)
 }
 
 /** 같은 도시의 재야 장수, 또는 이웃 도시의 다른 세력 장수를 데려온다. */
@@ -165,6 +174,7 @@ fun Game.recruit(cityId: Int, offId: Int, targetId: Int): Outcome {
     if (isEnemy && c.gold < POACH_GOLD) return fail("다른 세력의 장수를 부르려면 예물로 금 $POACH_GOLD 이 필요합니다.")
     if (isEnemy) c.gold -= POACH_GOLD
     o.acted = true
+    gain(o, STAT_CHA, 4)
     val ch = recruitChance(o, t)
     if (!chance(ch)) {
         if (isEnemy) addFavor(c.owner, t.faction, -3)
@@ -181,6 +191,9 @@ fun Game.recruit(cityId: Int, offId: Int, targetId: Int): Outcome {
     t.loyalty = 60 + rnd(20)
     t.acted = true
     t.found = true
+    t.rank = 0
+    gain(o, STAT_CHA, 0, 6)
+    if (c.owner == player) { bump("recruited"); if (t.total >= 400) record("${t.name.j("이", "가")} ${fac(player).name}의 사람이 되다") }
     return done("${o.name}: ${t.name.j("이", "가")} 우리 편이 되었습니다.")
 }
 
@@ -213,6 +226,7 @@ fun Game.allyChance(o: Officer, target: Int): Int {
     var ch = 25 + favor(me, target) / 2 + (o.pol - 50) / 2
     if (o.skill == Skill.ORATOR) ch += 15
     if (fac(target).persona == Persona.EXPAND) ch -= 15
+    if (holdsEmperor(me)) ch += 10
     if (power(target) > power(me) * 2) ch -= 20
     if (power(me) > power(target) * 2) ch += 10
     return ch.clamp(5, 90)
@@ -227,6 +241,7 @@ fun Game.proposeAlliance(cityId: Int, offId: Int, target: Int): Outcome {
     if (c.gold < 300) return fail("예물로 쓸 금 300이 필요합니다.")
     c.gold -= 300
     o.acted = true
+    gain(o, STAT_POL, 4)
     if (!chance(allyChance(o, target))) {
         addFavor(c.owner, target, 3)
         return done("${o.name}: ${fac(target).name.j("이", "가")} 동맹을 거절했습니다.")
@@ -234,6 +249,8 @@ fun Game.proposeAlliance(cityId: Int, offId: Int, target: Int): Outcome {
     fac(c.owner).ally[target] = turn + 24
     fac(target).ally[c.owner] = turn + 24
     addFavor(c.owner, target, 15)
+    gain(o, STAT_POL, 0, 8)
+    if (c.owner == player) record("${fac(player).name.j("이", "가")} ${fac(target).name.j("과", "와")} 동맹을 맺다")
     return done("${o.name}: ${fac(target).name.j("과", "와")} 2년 동맹을 맺었습니다.")
 }
 
@@ -254,6 +271,7 @@ fun Game.proposeTruce(cityId: Int, offId: Int, target: Int): Outcome {
     if (allied(c.owner, target) || truced(c.owner, target)) return fail("이미 서로 공격하지 않는 사이입니다.")
     if (c.gold < 500) return fail("금 500이 필요합니다.")
     o.acted = true
+    gain(o, STAT_POL, 4)
     if (!chance(truceChance(o, target))) return done("${o.name}: ${fac(target).name.j("이", "가")} 정전을 거절했습니다.")
     c.gold -= 500
     fac(c.owner).truce[target] = turn + 12
@@ -269,6 +287,7 @@ fun Game.tribute(cityId: Int, offId: Int, target: Int): Outcome {
     if (c.gold < 300) return fail("금 300이 필요합니다.")
     c.gold -= 300
     o.acted = true
+    gain(o, STAT_POL, 3)
     val before = favor(c.owner, target)
     addFavor(c.owner, target, 12 + o.pol / 20)
     return done("${o.name}: ${fac(target).name} 우호도 $before → ${favor(c.owner, target)}")
@@ -291,6 +310,7 @@ fun Game.rumor(cityId: Int, offId: Int, targetCity: Int): Outcome {
     val t = cities[targetCity]
     if (!canAttack(cities[cityId].owner, t.owner)) return fail("동맹이나 정전 중인 세력에는 계략을 쓸 수 없습니다.")
     o.acted = true
+    gain(o, STAT_INT, 4)
     if (!chance(ployChance(o, targetCity))) return done("${o.name}: ${t.name}에 퍼뜨린 소문이 통하지 않았습니다.")
     t.morale = (t.morale - 8 - rnd(8)).clamp(0, 100)
     t.order = (t.order - 6 - rnd(6)).clamp(0, 100)
@@ -305,7 +325,9 @@ fun Game.discord(cityId: Int, offId: Int, targetId: Int): Outcome {
     if (t.status != Status.ACTIVE || !ployTarget(cityId, t.city) || fac(t.faction).ruler == t.id) return fail("이웃한 다른 세력의 장수를 고르십시오. 군주는 안 됩니다.")
     if (!canAttack(cities[cityId].owner, t.faction)) return fail("동맹이나 정전 중인 세력에는 계략을 쓸 수 없습니다.")
     o.acted = true
-    if (!chance(ployChance(o, t.city))) return done("${o.name}: ${t.name.j("을", "를")} 흔들지 못했습니다.")
+    gain(o, STAT_INT, 4)
+    if (devoted(t)) return done("${o.name}: ${t.name.j("은", "는")} 주군과 한몸 같아 흔들리지 않습니다.")
+    if (!chance(ployChance(o, t.city) / (if (Lore.isSteadfast(t.name)) 2 else 1))) return done("${o.name}: ${t.name.j("을", "를")} 흔들지 못했습니다.")
     val before = t.loyalty
     t.loyalty = (t.loyalty - 8 - rnd(10)).clamp(0, 100)
     return done("${o.name}: ${t.name} 충성도 $before → ${t.loyalty}")
@@ -316,6 +338,7 @@ fun Game.scout(cityId: Int, offId: Int, targetCity: Int): Outcome {
     val o = actor(cityId, offId) ?: return fail("이 장수는 지금 움직일 수 없습니다.")
     if (!World.adjacent(cityId, targetCity)) return fail("이웃한 도시만 정찰할 수 있습니다.")
     o.acted = true
+    gain(o, STAT_INT, 3)
     cities[targetCity].scoutedUntil = turn + 6
     return done("${o.name}: ${cities[targetCity].name.j("을", "를")} 살피고 돌아왔습니다. 여섯 달 동안 정보가 보입니다.")
 }

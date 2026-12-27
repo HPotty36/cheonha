@@ -33,6 +33,22 @@ import androidx.compose.ui.unit.dp
 import dev.cheonha.app.Sfx
 import dev.cheonha.app.Vm
 import dev.cheonha.core.Dev
+import dev.cheonha.core.RANKS
+import dev.cheonha.core.RANK_MERIT
+import dev.cheonha.core.aidChance
+import dev.cheonha.core.borders
+import dev.cheonha.core.breakAlliance
+import dev.cheonha.core.captiveChance
+import dev.cheonha.core.demandSurrender
+import dev.cheonha.core.jailed
+import dev.cheonha.core.leadCap
+import dev.cheonha.core.persuadeCaptive
+import dev.cheonha.core.promote
+import dev.cheonha.core.rankCost
+import dev.cheonha.core.rankSlots
+import dev.cheonha.core.rankedCount
+import dev.cheonha.core.requestAid
+import dev.cheonha.core.surrenderChance
 import dev.cheonha.core.Officer
 import dev.cheonha.core.Skill
 import dev.cheonha.core.Status
@@ -45,6 +61,7 @@ import dev.cheonha.core.develop
 import dev.cheonha.core.discord
 import dev.cheonha.core.draft
 import dev.cheonha.core.draftAmount
+import dev.cheonha.core.j
 import dev.cheonha.core.launchAttack
 import dev.cheonha.core.move
 import dev.cheonha.core.ployChance
@@ -71,20 +88,27 @@ private enum class Act(val cat: Int, val label: String, val desc: String, val ne
     DRAFT(1, "징병", "병사를 모읍니다 · 병사 8명에 금 1 · 민심이 낮으면 덜 모입니다"),
     TRAIN(1, "훈련", "훈련도와 사기를 올립니다"),
     MOVE(1, "이동·수송", "장수, 병력, 물자를 이웃한 내 도시로 보냅니다"),
-    ATTACK(1, "출진", "이웃한 도시를 공격합니다 · 병사 20명에 군량 1"),
+    ATTACK(1, "출진", "이웃한 도시를 공격합니다 · 병사 20명에 군량 1 · 장수마다 이끄는 병력에 한도가 있습니다"),
     SEARCH(2, "탐색", "숨은 인재나 재물을 찾습니다"),
     RECRUIT(2, "등용", "재야 장수를 데려옵니다 · 이웃 세력의 장수는 예물 금 200"),
     REWARD(2, "포상", "금 100으로 충성도를 올립니다 · 장수의 행동을 쓰지 않습니다", false),
     APPOINT(2, "태수 임명", "도시를 맡을 장수를 정합니다", false),
+    PROMOTE(2, "관직 임명", "공적을 쌓은 장수에게 관직을 줍니다 · 이끄는 병력과 충성도가 오릅니다", false),
+    PERSUADE(2, "포로 설득", "이 도시에 가둔 포로에게 다시 등용을 권합니다 · 포로 한 명에 한 달 한 번"),
     ALLY(3, "동맹", "2년 동안 서로 공격하지 않습니다 · 예물 금 300, 거절당해도 듭니다"),
     TRUCE(3, "정전", "1년 동안 싸움을 멈춥니다 · 성사되면 금 500"),
     TRIBUTE(3, "공물", "금 300을 보내 우호도를 올립니다 · 우호도가 높으면 덜 공격해 옵니다"),
+    AID(3, "원군 요청", "동맹에게 함께 칠 세력을 정해 달라고 청합니다 · 예물 금 300"),
+    SURRENDER(3, "항복 권고", "훨씬 약한 이웃 세력에 항복을 권합니다 · 받아들이면 도시와 장수가 모두 넘어옵니다"),
+    BREAK(3, "동맹 파기", "동맹을 깹니다 · 모든 세력의 우호도와 장수들의 충성도가 떨어집니다", false),
     RUMOR(4, "유언비어", "이웃한 도시의 민심과 치안을 떨어뜨립니다"),
     DISCORD(4, "이간", "이웃한 도시에 있는 장수의 충성도를 떨어뜨립니다"),
     SCOUT(4, "정찰", "이웃한 도시의 정보를 여섯 달 동안 봅니다"),
 }
 
 private val CATEGORY = listOf("내정", "군사", "인사", "외교", "계략")
+
+fun rankTag(o: Officer): String = if (o.rank > 0) "  ${RANKS[o.rank]}" else ""
 
 fun statLine(o: Officer): String =
     "통 ${o.ldr}  무 ${o.war}  지 ${o.int}  정 ${o.pol}  매 ${o.cha}" + if (o.skill != Skill.NONE) "  · ${o.skill.label}" else ""
@@ -133,11 +157,12 @@ fun CommandSheet(vm: Vm, tick: Int, cityId: Int, category: Int, onClose: () -> U
     var tCity by remember { mutableIntStateOf(-1) }
     var tOff by remember { mutableIntStateOf(-1) }
     var tFac by remember { mutableIntStateOf(-1) }
+    var tFac2 by remember { mutableIntStateOf(-1) }
     var picks by remember { mutableStateOf(setOf<Int>()) }
     var troops by remember { mutableFloatStateOf(0.8f) }
     var gold by remember { mutableFloatStateOf(0f) }
     var food by remember { mutableFloatStateOf(0f) }
-    fun reset() { act = null; tCity = -1; tOff = -1; tFac = -1; picks = setOf(); troops = 0.8f; gold = 0f; food = 0f }
+    fun reset() { act = null; tCity = -1; tOff = -1; tFac = -1; tFac2 = -1; picks = setOf(); troops = 0.8f; gold = 0f; food = 0f }
     LaunchedEffect(category, cityId) { reset() }
     val close = { reset(); onClose() }
     val title = act?.label ?: CATEGORY.getOrElse(category) { "" }
@@ -145,6 +170,7 @@ fun CommandSheet(vm: Vm, tick: Int, cityId: Int, category: Int, onClose: () -> U
         {
             when {
                 tOff >= 0 -> tOff = -1
+                tFac2 >= 0 -> tFac2 = -1
                 tFac >= 0 -> tFac = -1
                 tCity >= 0 -> { tCity = -1; picks = setOf() }
                 else -> act = null
@@ -160,7 +186,7 @@ fun CommandSheet(vm: Vm, tick: Int, cityId: Int, category: Int, onClose: () -> U
         val a = act
         Column {
         // 단계가 바뀌면 스크롤 위치를 처음으로 돌린다.
-        key(a, tCity, tOff, tFac) {
+        key(a, tCity, tOff, tFac, tFac2) {
         ScrollBody(Modifier.weight(1f, fill = false)) {
             vm.observe()
             if (a == null) {
@@ -224,19 +250,24 @@ fun CommandSheet(vm: Vm, tick: Int, cityId: Int, category: Int, onClose: () -> U
                         }
                     } else {
                         val t = g.cities[tCity]
-                        val send = (troops * c.troops).toInt()
+                        val cap = picks.sumOf { leadCap(g.off(it)) }
+                        val maxSend = if (picks.isEmpty()) c.troops else minOf(c.troops, cap)
+                        val send = (troops * maxSend).toInt()
                         val enemy = if (g.visible(t)) troopText(t.troops) else approxTroopText(t.troops)
                         Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
                             Stat("보내는 병력", troopText(send), Modifier.weight(1f))
                             Stat("${t.name} 병력", enemy, Modifier.weight(1f))
                             Stat("성벽", "${t.wall}", Modifier.weight(1f))
                         }
-                        Amount("병력", troops, c.troops) { troops = it }
+                        Amount("병력", troops, maxSend) { troops = it }
                         Tx("훈련 ${c.training} · 사기 ${c.spirit} · 군량 %,d 소모 (보유 %,d)".format(send / 20, c.food), T.label, P.sub, Modifier.padding(bottom = 8.dp))
-                        Tx("장수를 다섯 명까지 고르십시오. 통솔이 가장 높은 장수가 총대장입니다.", T.small, P.sub, Modifier.padding(bottom = 6.dp))
+                        val terrain = dev.cheonha.core.Lore.terrain[t.id]
+                        if (terrain != dev.cheonha.core.Terrain.PLAIN) Tx("${terrain.label} · ${terrain.desc}", T.label, P.warn, Modifier.padding(bottom = 8.dp))
+                        Tx("장수를 다섯 명까지 고르십시오. 통솔이 가장 높은 장수가 총대장입니다.", T.small, P.sub, Modifier.padding(bottom = 2.dp))
+                        Tx(if (picks.isEmpty()) "장수마다 이끌 수 있는 병력이 정해져 있습니다. 통솔과 관직이 높을수록 많습니다." else "고른 장수들이 이끌 수 있는 병력 ${troopText(cap)} · 도시 병력 ${troopText(c.troops)}", T.label, if (picks.isNotEmpty() && cap < c.troops) P.warn else P.sub, Modifier.padding(bottom = 6.dp))
                         for (o in idle.sortedByDescending { it.ldr + it.war }) {
                             val on = o.id in picks
-                            PickRow(o.name, statLine(o), selected = on, enabled = on || picks.size < 5) { picks = if (on) picks - o.id else picks + o.id }
+                            PickRow(o.name + rankTag(o), statLine(o), troopText(leadCap(o)), selected = on, enabled = on || picks.size < 5) { picks = if (on) picks - o.id else picks + o.id }
                         }
                     }
                 }
@@ -268,6 +299,77 @@ fun CommandSheet(vm: Vm, tick: Int, cityId: Int, category: Int, onClose: () -> U
                 Act.APPOINT -> {
                     for (o in g.inCity(cityId).sortedByDescending { it.ldr + it.pol }) {
                         PickRow(o.name, statLine(o), if (o.id == c.governor) "태수" else "") { if (vm.act { appoint(cityId, o.id) }) close() }
+                    }
+                }
+                Act.PROMOTE -> {
+                    Tx("관직 자리 ${g.rankedCount(g.player)} / ${g.rankSlots(g.player)} · 금 %,d · 도시가 늘어 작위가 오르면 자리도 늘어납니다".format(c.gold), T.small, P.sub, Modifier.padding(bottom = 6.dp))
+                    for (o in g.inCity(cityId).filter { it.id != g.fac(g.player).ruler }.sortedByDescending { it.merit }) {
+                        val next = o.rank + 1
+                        val top = next >= RANKS.size
+                        val ready = !top && o.merit >= RANK_MERIT[next] && c.gold >= rankCost(next)
+                        val right = when { top -> "최고 관직"; o.merit < RANK_MERIT[next] -> "공적 ${RANK_MERIT[next]} 필요"; else -> "${RANKS[next]} · 금 ${rankCost(next)}" }
+                        PickRow(o.name + rankTag(o), "공적 ${o.merit} · 충성 ${o.loyalty} · 이끄는 병력 ${troopText(leadCap(o))}", right, enabled = ready) { vm.act { promote(cityId, o.id) } }
+                    }
+                }
+                Act.PERSUADE -> {
+                    val held = g.jailed(g.player).filter { it.city == cityId }
+                    if (tOff < 0) {
+                        if (held.isEmpty()) Tx("이 도시에 가둔 포로가 없습니다.", T.small, P.sub)
+                        for (t in held.sortedByDescending { it.total }) {
+                            val home = if (t.faction >= 0 && g.fac(t.faction).alive) g.fac(t.faction).name else "돌아갈 세력 없음"
+                            PickRow(t.name, "$home · " + statLine(t), if (t.askedTurn == g.turn) "이번 달 권함" else "", enabled = t.askedTurn != g.turn) { tOff = t.id }
+                        }
+                        if (held.isNotEmpty()) Tx("오래 갇혀 있을수록, 돌아갈 세력이 없을수록 잘 넘어옵니다. 몸값, 맞교환, 석방, 처단은 장수 화면의 포로 탭에서 합니다.", T.label, P.sub, Modifier.padding(top = 6.dp))
+                    } else {
+                        val t = g.off(tOff)
+                        Tx("${t.name}에게 보낼 장수", T.small, P.sub, Modifier.padding(bottom = 6.dp))
+                        officers({ g.captiveChance(t, g.player, it.cha) }, { "${g.captiveChance(t, g.player, it.cha)}%" }) { o -> vm.act { persuadeCaptive(cityId, o.id, t.id) }; tOff = -1 }
+                    }
+                }
+                Act.SURRENDER -> {
+                    if (tFac < 0) {
+                        val best = idle.maxByOrNull { it.pol }
+                        val near = g.factions.filter { it.alive && it.id != g.player && g.borders(g.player, it.id) && g.canAttack(g.player, it.id) }
+                        if (near.isEmpty()) Tx("국경을 맞댄 세력이 없습니다.", T.small, P.sub)
+                        Tx("우리 힘이 네 배를 넘고 상대 도시가 셋 이하일 때만 귀를 기울입니다.", T.label, P.sub, Modifier.padding(bottom = 6.dp))
+                        for (f in near.sortedByDescending { if (best != null) g.surrenderChance(best, it.id) else 0 }) {
+                            val ch = if (best != null) g.surrenderChance(best, f.id) else 0
+                            PickRow(f.name, "도시 ${g.citiesOf(f.id).size} · ${f.persona.label}", if (ch > 0) "최대 $ch%" else "듣지 않음", enabled = ch > 0, dot = f.color) { tFac = f.id }
+                        }
+                    } else {
+                        Tx("${g.fac(tFac).name}에게 보낼 사신", T.small, P.sub, Modifier.padding(bottom = 6.dp))
+                        officers({ g.surrenderChance(it, tFac) }, { "${g.surrenderChance(it, tFac)}%" }) { o -> if (vm.act { demandSurrender(cityId, o.id, tFac) }) tFac = -1 }
+                    }
+                }
+                Act.AID -> {
+                    val allies = g.factions.filter { it.alive && it.id != g.player && g.allied(g.player, it.id) }
+                    when {
+                        tFac < 0 -> {
+                            if (allies.isEmpty()) Tx("동맹을 맺은 세력이 없습니다.", T.small, P.sub)
+                            for (f in allies) {
+                                val busy = if (f.aidUntil > g.turn && f.aidTarget >= 0) " · ${g.fac(f.aidTarget).name} 공격 약속 ${f.aidUntil - g.turn}개월 남음" else ""
+                                PickRow(f.name, "도시 ${g.citiesOf(f.id).size} · 우호 ${g.favor(g.player, f.id)}$busy", dot = f.color) { tFac = f.id }
+                            }
+                        }
+                        tFac2 < 0 -> {
+                            val targets = g.factions.filter { it.alive && it.id != g.player && it.id != tFac && g.canAttack(tFac, it.id) && g.borders(tFac, it.id) }
+                            Tx("${g.fac(tFac).name.j("이", "가")} 칠 세력을 고르십시오.", T.small, P.sub, Modifier.padding(bottom = 6.dp))
+                            if (targets.isEmpty()) Tx("${g.fac(tFac).name.j("이", "가")} 칠 수 있는 이웃 세력이 없습니다.", T.small, P.sub)
+                            for (f in targets) PickRow(f.name, "도시 ${g.citiesOf(f.id).size} · ${f.persona.label}", dot = f.color) { tFac2 = f.id }
+                        }
+                        else -> {
+                            Tx("${g.fac(tFac).name}에게 보낼 사신 · 금 %,d".format(c.gold), T.small, P.sub, Modifier.padding(bottom = 6.dp))
+                            officers({ g.aidChance(it, tFac) }, { "${g.aidChance(it, tFac)}%" }) { o -> if (vm.act { requestAid(cityId, o.id, tFac, tFac2) }) { tFac2 = -1; tFac = -1 } }
+                        }
+                    }
+                }
+                Act.BREAK -> {
+                    val allies = g.factions.filter { it.alive && it.id != g.player && g.allied(g.player, it.id) }
+                    if (tFac < 0) {
+                        if (allies.isEmpty()) Tx("동맹을 맺은 세력이 없습니다.", T.small, P.sub)
+                        for (f in allies) PickRow(f.name, "도시 ${g.citiesOf(f.id).size} · 동맹 ${f.ally[g.player]?.minus(g.turn) ?: 0}개월 남음", dot = f.color) { tFac = f.id }
+                    } else {
+                        Tx("${g.fac(tFac).name.j("과", "와")} 맺은 동맹을 깹니다. 그 세력의 우호도가 크게 떨어지고, 다른 세력들도 우리를 덜 믿게 됩니다. 장수들의 충성도도 조금 떨어집니다.", T.body)
                     }
                 }
                 Act.ALLY, Act.TRUCE, Act.TRIBUTE -> {
@@ -323,8 +425,15 @@ fun CommandSheet(vm: Vm, tick: Int, cityId: Int, category: Int, onClose: () -> U
                 if (ok) close()
             }
         }
+        if (a == Act.BREAK && tFac >= 0) {
+            Btn("동맹 파기", Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 16.dp), primary = true) {
+                val target = tFac
+                vm.act { breakAlliance(target) }
+                close()
+            }
+        }
         if (a == Act.ATTACK && tCity >= 0) {
-            val send = (troops * c.troops).toInt()
+            val send = (troops * (if (picks.isEmpty()) c.troops else minOf(c.troops, picks.sumOf { leadCap(g.off(it)) }))).toInt()
             if (send < 1000) Tx("병력이 1,000명은 있어야 출진할 수 있습니다.", T.label, P.bad, Modifier.padding(horizontal = 24.dp).padding(bottom = 6.dp))
             Btn("출진", Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 16.dp), primary = true, enabled = picks.isNotEmpty() && send >= 1000) {
                 val target = tCity
