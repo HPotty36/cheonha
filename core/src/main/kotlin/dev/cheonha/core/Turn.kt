@@ -111,10 +111,32 @@ private fun Game.officerMonth(o: Officer) {
     }
 }
 
-private fun Game.newYear() {
+/**
+ * 열여섯이 된 자식이 몸을 둘 세력과 도시. 아버지가 섬기는 세력이 먼저고,
+ * 아버지가 죽었거나 잡혀 있으면 아버지가 마지막으로 있던 세력, 그것도 없으면 가까운 집안사람이 있는 세력이다.
+ */
+private fun Game.familyHome(o: Officer): Pair<Int, Int>? {
+    val father = Lore.parentOf(o.name)?.let { n -> officers.firstOrNull { it.name == n } } ?: return null
+    if (father.status == Status.ACTIVE) return father.faction to father.city
+    if ((father.status == Status.DEAD || father.status == Status.CAPTIVE) && father.faction >= 0 && fac(father.faction).alive) {
+        return father.faction to off(fac(father.faction).ruler).city
+    }
+    val kin = officers.firstOrNull { it.status == Status.ACTIVE && Lore.bonded(it.name, o.name) } ?: return null
+    return kin.faction to kin.city
+}
+
+internal fun Game.newYear() {
     for (o in officers) {
         // 등장
         if (o.status == Status.UNBORN && year - o.birth >= 16) {
+            val family = familyHome(o)
+            if (family != null) {
+                o.status = Status.ACTIVE; o.faction = family.first; o.city = family.second
+                o.loyalty = 88 + rnd(10); o.found = true
+                pickGovernor(cities[o.city])
+                if (o.faction == player) log("${Lore.parentOf(o.name)}의 아들 ${o.name.j("이", "가")} 열여섯이 되어 ${cities[o.city].name}에서 일을 시작합니다.", 1, o.city)
+                continue
+            }
             o.status = Status.FREE
             o.city = o.home
             o.found = false

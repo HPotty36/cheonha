@@ -11,11 +11,11 @@
 It uses text and color only, with no portraits, and is played one-handed in portrait.
 
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3E8E41?style=flat-square&logo=android&logoColor=white)](#install)
-[![Version](https://img.shields.io/badge/version-0.2.2-1B1B1B?style=flat-square)](../../releases)
+[![Version](https://img.shields.io/badge/version-0.2.3-1B1B1B?style=flat-square)](../../releases)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](build.gradle.kts)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-UI-2F5DA8?style=flat-square&logo=jetpackcompose&logoColor=white)](app/build.gradle.kts)
 [![In-app update](https://img.shields.io/badge/update-in--app-75726B?style=flat-square)](app/src/main/kotlin/dev/cheonha/app/update/Updater.kt)
-[![Tests](https://img.shields.io/badge/core%20tests-30-C8372D?style=flat-square)](core/src/test/kotlin/dev/cheonha/core/CoreTest.kt)
+[![Tests](https://img.shields.io/badge/core%20tests-31-C8372D?style=flat-square)](core/src/test/kotlin/dev/cheonha/core/CoreTest.kt)
 
 [**Download**](../../releases) · [Features](#features) · [Rules](#rules) · [Layout](#layout) · [Build](#build) · [한국어](README.md)
 
@@ -101,6 +101,9 @@ Each has five stats (leadership, war, intellect, politics, charm) and one skill.
 
 ### Bonds
 Sworn brothers such as Liu Bei, Guan Yu, and Zhang Fei, and members of the same family, are bound to each other. Recruiting and discord barely work on an officer bound to their ruler (1 to 5% to recruit), and a bound captive rarely joins until their lord does (10% at most). Discord lowers their loyalty and raises the odds a little, but they steady themselves month by month. Bound officers fight slightly better together. Steadfast officers such as Zhao Yun lose loyalty slowly, and ambitious ones such as Lü Bu lose it fast.
+
+### Children
+Officers whose father is also in the game, such as Cao Pi, Liu Shan, and Guan Xing, start serving at sixteen in the faction their father serves. If the father is dead or held captive, they go to the faction he last belonged to. Everyone else appears unaffiliated in their home city, and when a computer faction owns that city, four in ten join it at once.
 
 ### Ranks and the emperor
 As a realm grows its ruler rises from prefect to inspector, provincial governor, duke, king, and emperor. Officers with enough merit can be made colonel, commandant, general, or grand general, which raises the troops they lead and their loyalty. The number of posts depends on the ruler's title. Holding the emperor's city (Luoyang, Chang'an, or Xuchang, depending on the scenario) helps recruitment and diplomacy a little and adds two posts.

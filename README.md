@@ -11,11 +11,11 @@
 초상화와 장식 없이 글자와 색으로만 정리했고, 폰을 세로로 들고 한 손으로 한 턴을 넘깁니다.
 
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3E8E41?style=flat-square&logo=android&logoColor=white)](#설치)
-[![버전](https://img.shields.io/badge/version-0.2.2-1B1B1B?style=flat-square)](../../releases)
+[![버전](https://img.shields.io/badge/version-0.2.3-1B1B1B?style=flat-square)](../../releases)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](build.gradle.kts)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-UI-2F5DA8?style=flat-square&logo=jetpackcompose&logoColor=white)](app/build.gradle.kts)
 [![앱 내 업데이트](https://img.shields.io/badge/update-in--app-75726B?style=flat-square)](app/src/main/kotlin/dev/cheonha/app/update/Updater.kt)
-[![테스트](https://img.shields.io/badge/core%20tests-30-C8372D?style=flat-square)](core/src/test/kotlin/dev/cheonha/core/CoreTest.kt)
+[![테스트](https://img.shields.io/badge/core%20tests-31-C8372D?style=flat-square)](core/src/test/kotlin/dev/cheonha/core/CoreTest.kt)
 
 [**내려받기**](../../releases) · [기능](#기능) · [게임 규칙](#게임-규칙) · [구조](#구조) · [직접 빌드하기](#직접-빌드하기) · [English](README.en.md)
 
@@ -99,6 +99,9 @@
 
 ### 인물 관계
 유비·관우·장비 같은 의형제와 한집안 사람들은 서로 묶여 있습니다. 주군과 묶인 장수에게는 등용과 이간이 거의 통하지 않고(등용 1~5%), 잡혀도 주군이 먼저 넘어오기 전에는 좀처럼 마음을 돌리지 않습니다(10% 이하). 이간으로 충성도를 깎아 두면 등용 확률이 조금 오르지만, 다달이 다시 마음을 다잡습니다. 묶인 사람끼리 함께 싸우면 조금 더 강합니다. 조운처럼 의리가 굳은 사람은 충성도가 천천히 떨어지고, 여포처럼 야심이 큰 사람은 빨리 떨어집니다.
+
+### 자식
+조비, 유선, 관흥처럼 아버지가 이 게임에 나오는 장수는 열여섯이 되면 아버지가 섬기는 세력에서 일을 시작합니다. 아버지가 죽었거나 잡혀 있으면 아버지가 마지막으로 있던 세력으로 갑니다. 그 밖의 장수는 연고지에 재야로 나타나고, 그 땅의 주인이 컴퓨터 세력이면 열에 넷은 바로 그 세력에 들어갑니다.
 
 ### 관직과 황제
 도시가 늘면 군주의 작위가 태수 → 자사 → 주목 → 공 → 왕 → 황제로 오릅니다. 공적을 쌓은 장수에게는 교위 · 중랑장 · 장군 · 대장군을 줄 수 있습니다. 관직이 오르면 이끄는 병력이 늘고 충성도가 오릅니다. 자리 수는 작위에 따라 정해집니다. 황제가 있는 도시(시나리오에 따라 낙양·장안·허창)를 차지하면 등용과 외교가 조금 더 잘 통하고 관직 자리가 둘 늘어납니다.

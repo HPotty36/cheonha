@@ -23,7 +23,15 @@ internal const val BOND_DATA = """
 육손 육항
 능조 능통
 동탁 이유
+진군 진태
+종요 종회
+제갈근 제갈각
 """
+
+/** 자식:아버지. 양자도 넣는다. 자식은 열여섯이 되면 아버지가 있는 세력에서 나온다. */
+internal const val PARENT_DATA = "조비:조조 조창:조조 조예:조비 하후패:하후연 사마사:사마의 사마소:사마의 관평:관우 관흥:관우 장포:장비 " +
+    "유선:유비 유봉:유비 유기:유표 유장:유언 손책:손견 손권:손견 원담:원소 원상:원소 공손강:공손도 공손연:공손강 " +
+    "마초:마등 능통:능조 제갈첨:제갈량 제갈각:제갈근 육항:육손 진태:진군 종회:종요"
 
 // 의리가 굳어 쉽게 돌아서지 않는 사람
 internal const val STEADFAST = "관우 장비 조운 제갈량 장료 고순 진궁 전풍 저수 심배 방덕 황충 엄안 장임 주유 노숙 태사자 하후돈 순욱 전위 허저 황개 정보 주태 강유 학소 왕평 나헌 육손 서황 조인"
@@ -46,11 +54,14 @@ object Lore {
     private val bondGroups: List<Set<String>> = BOND_DATA.trim().lines().map { it.trim().split(" ").toSet() }
     private val steadfast = STEADFAST.split(" ").toSet()
     private val fickle = FICKLE.split(" ").toSet()
+    private val parents: Map<String, String> = PARENT_DATA.split(" ").associate { it.substringBefore(":") to it.substringAfter(":") }
 
     fun bonded(a: String, b: String): Boolean = a != b && bondGroups.any { a in it && b in it }
     fun bondsOf(name: String): List<String> = bondGroups.filter { name in it }.flatten().filter { it != name }.distinct()
     fun isSteadfast(name: String): Boolean = name in steadfast
     fun isFickle(name: String): Boolean = name in fickle
+    fun parentOf(name: String): String? = parents[name]
+    val children: Set<String> get() = parents.keys
 
     val terrain: List<Terrain> = World.cityDefs.map {
         when (it.name) {

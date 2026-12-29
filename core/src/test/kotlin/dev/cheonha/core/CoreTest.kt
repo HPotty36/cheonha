@@ -495,6 +495,49 @@ class CoreTest {
         assertTrue(fresh.pendingLords.isEmpty())
     }
 
+    @Test fun childrenComeOfAgeWithTheirFather() {
+        val names = Setup.officerDefs.map { it.name }.toSet()
+        for (c in Lore.children) {
+            assertTrue("없는 장수 $c", c in names && Lore.parentOf(c)!! in names)
+            assertTrue("$c 와 ${Lore.parentOf(c)} 는 가까운 사이여야 한다", Lore.bonded(c, Lore.parentOf(c)!!))
+        }
+        // 아버지가 살아서 섬기는 곳으로 간다. 조비의 연고지가 누구 땅이든 상관없다.
+        val g = game(0, "조조")
+        val cao = g.off(g.fac(g.player).ruler)
+        val pi = g.officers.first { it.name == "조비" }
+        assertEquals(Status.UNBORN, pi.status)
+        g.year = pi.birth + 16
+        g.newYear()
+        assertEquals(Status.ACTIVE, pi.status)
+        assertEquals(g.player, pi.faction)
+        assertEquals(cao.city, pi.city)
+        assertTrue(g.report.any { "조조의 아들 조비" in it.text })
+
+        // 아버지가 죽었으면 아버지가 마지막으로 있던 세력으로 간다.
+        val h = game(1, "조조")
+        val liu = h.factions.first { it.name == "유비" }.id
+        val bei = h.officers.first { it.name == "유비" }
+        val home = h.cities[bei.city]
+        bei.status = Status.DEAD
+        h.succeed(liu); h.pickGovernor(home)
+        val shan = h.officers.first { it.name == "유선" }
+        h.year = shan.birth + 16
+        h.newYear()
+        assertEquals(Status.ACTIVE, shan.status)
+        assertEquals(liu, shan.faction)
+        assertEquals(liu, h.cities[shan.city].owner)
+
+        // 아버지가 재야에 있고 집안사람도 없으면 예전처럼 연고지에 나타난다.
+        val k = game(1, "조조")
+        val yi = k.officers.first { it.name == "사마의" }
+        k.pickGovernor(k.cities[yi.city].also { yi.status = Status.FREE; yi.faction = -1 })
+        val shi = k.officers.first { it.name == "사마사" }
+        k.year = shi.birth + 16
+        k.newYear()
+        assertTrue(shi.status == Status.FREE || shi.status == Status.ACTIVE)
+        if (shi.status == Status.FREE) assertEquals(shi.home, shi.city)
+    }
+
     @Test fun josa() {
         assertEquals("조조가", "조조".j("이", "가"))
         assertEquals("원술을", "원술".j("을", "를"))
