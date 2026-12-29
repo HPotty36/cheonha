@@ -513,6 +513,14 @@ class CoreTest {
         assertEquals(cao.city, pi.city)
         assertTrue(g.report.any { "조조의 아들 조비" in it.text })
 
+        // 시작할 때 이미 다 자랐는데 배치가 없는 자식도 아버지 세력에서 시작한다.
+        val w = Setup.newGame(3, "조조", 1, 5L)
+        val shang = w.officers.first { it.name == "원상" }
+        val shao = w.officers.first { it.name == "원소" }
+        assertEquals(Status.ACTIVE, shang.status)
+        assertEquals(shao.faction, shang.faction)
+        assertEquals(w.cities[shang.city].owner, shang.faction)
+
         // 아버지가 죽었으면 아버지가 마지막으로 있던 세력으로 간다.
         val h = game(1, "조조")
         val liu = h.factions.first { it.name == "유비" }.id

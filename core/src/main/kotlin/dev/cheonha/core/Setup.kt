@@ -111,6 +111,15 @@ object Setup {
             }
             o
         }
+        // 배치에 없지만 이미 다 자란 자식은 아버지가 섬기는 세력에서 시작한다. 아버지가 없으면 가까운 집안사람을 따른다.
+        for ((i, o) in officers.withIndex()) {
+            if (o.status != Status.FREE || o.found) continue
+            val father = Lore.parentOf(o.name)?.let { n -> officers.firstOrNull { it.name == n } } ?: continue
+            val host = father.takeIf { it.status == Status.ACTIVE }
+                ?: officers.firstOrNull { it.status == Status.ACTIVE && Lore.bonded(it.name, o.name) } ?: continue
+            o.status = Status.ACTIVE; o.faction = host.faction; o.city = host.city
+            o.loyalty = 88 + (i * 37 % 10); o.found = true
+        }
         val game = Game(
             scn, s.year, s.month, facByRuler[rulerName] ?: error("없는 군주: $rulerName"), difficulty,
             cities, officers.toMutableList(), factions, if (seed == 0L) 88172645463325252L else seed,
